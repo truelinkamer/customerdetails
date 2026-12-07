@@ -30,43 +30,57 @@ async function init(){
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
  if(inv.submitted)return app.innerHTML='<h1>Already submitted</h1><p class="s">Thank you, we have your details.</p>';
  render()}
-/* ---- read numbers and dates from uploaded documents ---- */
+/* ---- read details from uploaded documents ---- */
 const load=s=>new Promise((r,j)=>{const e=document.createElement('script');e.src=s;e.onload=r;e.onerror=j;document.head.appendChild(e)});
-async function readDoc(f){let src=f;
- if(f.type==='application/pdf'){
-  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
-  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';
-  for(let i=1;i<=Math.min(pdf.numPages,2);i++)t+=(await(await pdf.getPage(i)).getTextContent()).items.map(x=>x.str).join(' ')+'\n';
-  if(t.replace(/\s/g,'').length>80)return t;
-  const pg=await pdf.getPage(1),vp=pg.getViewport({scale:2}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
-  await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;src=cv}
- await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
- return(await Tesseract.recognize(src,'eng')).data.text}
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+async function ocr(src){if(!window.Tesseract)await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');return(await Tesseract.recognize(src,'eng')).data.text}
 const MO={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 function dates(t){const o=[];let m;
- const a=/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/g;while(m=a.exec(t))o.push([+m[3],+m[2],+m[1]]);
- const b=/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/g;while(m=b.exec(t))o.push([+m[1],+m[2],+m[3]]);
+ const a=/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/g;while(m=a.exec(t))o.push([+m[3],+m[2],+m[1]]);
+ const b=/(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/g;while(m=b.exec(t))o.push([+m[1],+m[2],+m[3]]);
  const c=/(\d{1,2})[\s\-]([A-Za-z]{3})[a-z]*[\s\-,]+(\d{4})/g;while(m=c.exec(t)){const n=MO[m[2].toLowerCase()];if(n)o.push([+m[3],n,+m[1]])}
  return o.filter(([y,m,d])=>y>2000&&y<2100&&m>0&&m<13&&d>0&&d<32).map(([y,m,d])=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`).sort()}
-function expiry(t){const m=/expir[a-z]*[^0-9A-Za-z]{0,25}([^\n]{0,30})/i.exec(t);const l=m&&dates(m[1]);if(l&&l.length)return l[0];const all=dates(t);return all.length?all[all.length-1]:''}
-function fill(k,t){
- if(k=='eid'){const m=/784[\s\-]?(\d{4})[\s\-]?(\d{7})[\s\-]?(\d)/.exec(t);if(m)D.eid_no=`784-${m[1]}-${m[2]}-${m[3]}`;const e=expiry(t);if(e)D.eid_exp=e}
- else{const m=/licen[cs]e\s*(?:no\.?|number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{3,19})/i.exec(t);if(m)D.tl_no=m[1];const e=expiry(t);if(e)D.tl_exp=e}}
+function expiry(t){const m=/expir[a-z]*[\s:.\-]{0,25}([^\n]{0,30}(?:\n[^\n]{0,30})?)/i.exec(t);const l=m&&dates(m[1]);if(l&&l.length)return l[0];const all=dates(t);return all.length?all[all.length-1]:''}
+const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').trim();
+function parse(k,t){const g={};
+ if(k=='eid'){
+  const m=/784\D{0,3}(\d{4})\D{0,3}(\d{7})\D{0,3}(\d)/.exec(t);if(m)g.no=`784-${m[1]}-${m[2]}-${m[3]}`;
+  const n=/\bname\b[\s:.\-]*([A-Za-z][^\n]{2,70})/i.exec(t);if(n){const v=clean(n[1]);if(v.length>2)g.nm=v}}
+ else{
+  const m=/licen[cs]e\s*(?:no\.?|number|#)[\s:.\-]*([A-Z0-9][A-Z0-9\-\/]{3,19})/i.exec(t);if(m&&/\d/.test(m[1]))g.no=m[1];
+  const n=/(?:business|company|firm|trade)\s*name[\s:.\-]*([^\n]{3,90})/i.exec(t);let v=n&&clean(n[1]);
+  if(!v||v.length<4){const f=/([^\n]*\b(?:L\.?L\.?C\.?|LLC|FZ-?LLC|FZE|FZCO|ESTABLISHMENT)[^\n]*)/i.exec(t);if(f)v=clean(f[1])}
+  if(v&&v.length>3)g.nm=v}
+ const e=expiry(t);if(e)g.exp=e;return g}
+async function extract(f,k){const got={};
+ const add=t=>{const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>got.no&&got.exp&&got.nm;
+ if(f.type!=='application/pdf'){add(await ocr(f));return got}
+ await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,N=Math.min(pdf.numPages,2);let t='';
+ for(let i=1;i<=N;i++){const L=[];let y=null;for(const it of(await(await pdf.getPage(i)).getTextContent()).items){if(y===null||Math.abs(it.transform[5]-y)>3){L.push([]);y=it.transform[5]}L[L.length-1].push(it.str)}t+=L.map(l=>l.join(' ')).join('\n')+'\n'}
+ if(t.replace(/\s/g,'').length>30)add(t);
+ for(let i=1;i<=N&&!done();i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:3}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+  await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;add(await ocr(cv))}
+ return got}
+function apply(k,g){const m=k=='eid'?{nm:'ow',no:'eid_no',exp:'eid_exp'}:{nm:'nm',no:'tl_no',exp:'tl_exp'};let n=0;for(const x in m)if(g[x]){D[m[x]]=g[x];n++}return n}
 async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){alert('Maximum file size is 10 MB');return}
- keep();D.files[k]=f;D.note[k]='Reading your document…';render();
- try{fill(k,await readDoc(f));D.note[k]='We filled in what we could read. Please check the details below.'}
- catch(x){D.note[k]='We could not read this file. Please type the details.'}
- if(step==1){keep();render()}}
+ keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
+ let g={};try{g=await extract(f,k)}catch(x){}
+ keep();const n=apply(k,g);D.note[k]=n?'We filled in what we could read. Please check the details below.':'We could not read details from this file. Please type them in.';
+ if(step==1)render()}
+function chk(){const t=today();let bad=0;
+ [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const x=el.value&&el.value<t;w.textContent=x?`Warning: this ${n} expired on ${el.value}. Upload a valid document to continue.`:'';if(x)bad=1});
+ const b=$('nx');if(b)b.disabled=!!bad}
 const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small>${esc(D.note[k])}</small>`:''}`;
-const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}">`;
+const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="chk()">${t=='date'?`<small class="err" id="w_${id}"></small>`:''}`;
 function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','mobile','email'].forEach(k=>{if($(k))D[k]=$(k).value.trim()})}
 function render(){const nl=inv.tl_none;
  if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Provide these documents to proceed. JPG, PNG or PDF, maximum 10 MB.</p>
  ${inp('nm','Company / customer name')}${inp('ow','Owner full name')}
  ${nl?'':up('f1','Trade licence copy','tl')+inp('tl_no','Trade licence number')+inp('tl_exp','Trade licence expiry date','date')}
  ${up('f2','Owner’s Emirates ID copy','eid')}${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}
- <div class="row"><span></span><button onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
+ <div class="row"><span></span><button id="nx" onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==2)app.innerHTML=`<h1>Contact details</h1><p class="s">We will use these to reach you.</p>
  ${inp('mobile','Mobile number','tel')}${inp('email','Email address','email')}
  <div class="row"><button class="o" onclick="go(1)">Back</button><button onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
@@ -88,7 +102,7 @@ function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `<p>�
 <p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p><p>حُرّر ووُقّع إلكترونياً في إمارة دبي، الإمارات العربية المتحدة.</p>`}
 function go(n){keep();const e=$('e');
  if(n>step){let m='';
-  if(step==1){if(!D.nm||!D.ow)m='Enter the company name and the owner name.';
+  if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m='Enter the company name and the owner name.';
    else if(!inv.tl_none&&(!D.files.tl||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
    else if(!D.files.eid||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.'}
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.'}
@@ -101,5 +115,6 @@ async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitti
  if(error)throw error;if(!data)throw{message:'This link was already used.'};
  app.innerHTML='<h1>Thank you</h1><p class="s">Your documents and declaration were received. We will verify them and send you your customer ID.</p>'}
  catch(x){b.disabled=false;b.textContent='Submit';$('e').textContent='Submission failed: '+(x&&x.message||'please try again.')}}
+{const r0=render;render=function(){r0();chk()}}
 init();
 </script></body></html>
