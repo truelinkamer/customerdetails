@@ -1,0 +1,1 @@
+window.CFG={url:"https://YOUR-PROJECT.supabase.co",key:"YOUR-ANON-PUBLIC-KEY",company:"TRUE LINK GOVERNMENT TRANSACTION CENTER L.L.C"};

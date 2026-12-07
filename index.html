@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer Registration</title>
+<style>
+:root{--bg:#dfeaf5;--card:#fff;--ink:#101828;--mut:#667085;--pri:#0b63a8;--line:#c9d6e4;--soft:#f4f8fc;--err:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a26;--card:#16222f;--ink:#e8eef5;--mut:#9fb0c2;--pri:#5eb0f0;--line:#2b3d50;--soft:#1b2a3a;--err:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;padding:24px 12px}
+.card{max-width:640px;margin:auto;background:var(--card);border-radius:16px;padding:32px}
+h1{font-size:30px;margin:0 0 4px}p.s{color:var(--mut);margin:0 0 24px}label{display:block;font-weight:500;margin:16px 0 6px}
+input[type=text],input[type=email],input[type=tel],input[type=date]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.up{display:flex;align-items:center;gap:10px;padding:14px;border:1px dashed var(--pri);border-radius:10px;background:var(--soft);color:var(--pri);cursor:pointer}
+.up input{display:none}.up.ok{border-style:solid;color:var(--ink)}small{color:var(--mut)}
+.row{display:flex;gap:12px;margin-top:28px;justify-content:space-between}
+button{padding:12px 28px;border-radius:10px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;cursor:pointer}
+button.o{background:none;color:var(--pri)}button:disabled{opacity:.4;cursor:not-allowed}
+.rv{background:var(--soft);border-radius:10px;padding:16px;margin:12px 0}.rv b{display:block;font-weight:600}.rv span{color:var(--mut);font-size:13px}
+.decl{height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13.5px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.decl div:last-child{direction:rtl;text-align:right}@media(max-width:600px){.decl{grid-template-columns:1fr}}
+.err{color:var(--err);margin-top:12px}.hide{display:none}:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+</style></head><body><div class="card" id="app"><p>Loading…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const sb=supabase.createClient(CFG.url,CFG.key),$=id=>document.getElementById(id),T=new URLSearchParams(location.search).get('t');
+const app=$('app'),D={files:{}};let inv,step=1;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=d=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+async function init(){
+ if(!T)return app.innerHTML='<h1>Invalid link</h1><p class="s">Please use the link we sent you.</p>';
+ const{data}=await sb.rpc('get_invite',{t:T});inv=data&&data[0];
+ if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
+ if(inv.submitted)return app.innerHTML='<h1>Already submitted</h1><p class="s">Thank you, we have your details.</p>';
+ render();}
+function up(id,label,key){return `<label>${label}</label><label class="up ${D.files[key]?'ok':''}" for="${id}">${D.files[key]?esc(D.files[key].name):'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${key}')"></label>`}
+function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){alert('Maximum file size is 10 MB');return}D.files[k]=f;render()}
+function val(id){return($(id)?.value||'').trim()}
+function keep(){['tl_no','tl_exp','eid_exp','mobile','email'].forEach(k=>{if($(k))D[k]=val(k)})}
+function render(){
+ if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Hello ${esc(inv.legal_name)}. Provide these documents to proceed. JPG, PNG or PDF, max 10 MB.</p>
+ ${up('f1','Trade licence copy','tl')}
+ <label>Trade licence number</label><input type="text" id="tl_no" value="${esc(D.tl_no)}">
+ <label>Trade licence expiry date</label><input type="date" id="tl_exp" value="${esc(D.tl_exp)}">
+ ${up('f2','Owner’s Emirates ID copy (front and back)','eid')}
+ <label>Emirates ID expiry date</label><input type="date" id="eid_exp" value="${esc(D.eid_exp)}">
+ <div class="row"><span></span><button onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
+ if(step==2)app.innerHTML=`<h1>Contact details</h1><p class="s">We will use these to reach you.</p>
+ <label>Mobile number</label><input type="tel" id="mobile" placeholder="+971 5X XXX XXXX" value="${esc(D.mobile)}">
+ <label>Email address</label><input type="email" id="email" value="${esc(D.email)}">
+ <div class="row"><button class="o" onclick="go(1)">Back</button><button onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
+ if(step==3){const amt=inv.amount!=null?Number(inv.amount).toLocaleString('en',{minimumFractionDigits:2}):'________';
+ app.innerHTML=`<h1>Review and confirm</h1>
+ <div class="rv"><span>Legal entity name</span><b>${esc(inv.legal_name)}</b><br><span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b><br><span>Files</span><b>${esc(D.files.tl.name)}<br>${esc(D.files.eid.name)}</b><br><span>Emirates ID expiry</span><b>${esc(D.eid_exp)}</b><br><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div>
+ <label>Declaration</label><div class="decl" tabindex="0"><div>${declEN(amt)}</div><div>${declAR(amt)}</div></div>
+ <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" onchange="$('sub').disabled=!this.checked"> I have read and accept this declaration and confirm I am legally authorised to sign for the company.</label>
+ <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" disabled onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}}
+function declEN(a){const n=esc(inv.legal_name),c=esc(inv.customer_id||'—'),co=CFG.company;return `<p>I, being legally competent, hereby acknowledge that I am responsible for the customer account under <b>Customer ID: ${c}</b> with <b>Customer Name: ${n}</b>, and that I am indebted to <b>${co}</b>, a company registered in the United Arab Emirates, for the services availed by or on behalf of the above-mentioned customer on a credit basis.</p>
+<p>I acknowledge that I have an outstanding credit amount of <b>AED ${a}</b>${inv.due_date?` due by <b>${esc(inv.due_date)}</b>`:''}. I undertake to settle the total amount in full by the due date, and acknowledge that this liability is clear and undisputed. I further undertake to pay all outstanding amounts upon request from ${co}, without any delay, objection, or excuse.</p>
+<p>I understand that if I fail, neglect, or refuse to make the required payment, or discontinue payment during the ongoing works, such act shall be considered a violation and breach of trust. In such case, ${co} shall have the full right to proceed legally against me, whether through civil or criminal proceedings, and to take all necessary legal actions, including precautionary seizure of my assets, filing a travel ban request, and any other measures permissible under UAE law.</p>
+<p>I acknowledge that this declaration is made voluntarily and with full legal awareness of its implications. I undertake not to challenge or dispute its validity at any time in the future, and I remain fully bound by its terms.</p><p>Signed electronically in the Emirate of Dubai, UAE, on ${fmt()}.</p>`}
+function declAR(a){const n=esc(inv.legal_name),c=esc(inv.customer_id||'—');return `<p>أقرّ أنا، وأنا كامل الأهلية القانونية، بأنني المسؤول عن حساب العميل رقم <b>${c}</b> باسم <b>${n}</b>، وأنني مدين لشركة <b>${esc(CFG.company)}</b>، وهي شركة مسجلة في دولة الإمارات العربية المتحدة، مقابل الخدمات المقدمة للعميل المذكور أعلاه بالأجل.</p>
+<p>وأقرّ بأن عليّ مبلغاً مستحقاً قدره <b>${a} درهم</b>${inv.due_date?` يستحق بتاريخ <b>${esc(inv.due_date)}</b>`:''}، وأتعهد بسداد كامل المبلغ في الموعد المحدد، وأقرّ بأن هذا الدين واضح وغير قابل للنزاع، وأتعهد بسداد جميع المبالغ المستحقة فور طلبها دون أي تأخير أو اعتراض أو عذر.</p>
+<p>وأفهم وأقرّ بأنه في حال امتناعي أو إهمالي أو رفضي سداد المبلغ المطلوب، أو توقفت عن السداد أثناء سير الأعمال، فإن ذلك يُعتبر مخالفة وإخلالاً بالأمانة، ويحق للشركة اتخاذ جميع الإجراءات القانونية ضدي، سواء المدنية أو الجزائية، بما في ذلك الحجز التحفظي على أموالي، وطلب منع السفر، وأي إجراءات أخرى يجيزها القانون في دولة الإمارات العربية المتحدة.</p>
+<p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p><p>حُرّر وُقّع إلكترونياً في إمارة دبي، الإمارات العربية المتحدة.</p>`}
+function go(n){keep();const e=$('e');
+ if(n>step){let m='';
+  if(step==1){if(!D.files.tl||!D.files.eid)m='Upload both documents.';else if(!D.tl_no||!D.tl_exp||!D.eid_exp)m='Fill in the number and both expiry dates.'}
+  if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.'}
+  if(m){e.textContent=m;return}}
+ step=n;render()}
+async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitting…';
+ try{const p={};for(const k of['tl','eid']){const f=D.files[k],path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;
+  const{error}=await sb.storage.from('docs').upload(path,f);if(error)throw error;p[k]=path}
+ const{data,error}=await sb.rpc('submit_form',{t:T,p_tl_no:D.tl_no,p_tl_expiry:D.tl_exp,p_eid_expiry:D.eid_exp,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl,p_eid_path:p.eid});
+ if(error||!data)throw error||0;
+ app.innerHTML='<h1>Thank you</h1><p class="s">Your documents and declaration were received.</p>'}
+ catch(x){b.disabled=false;b.textContent='Submit';$('e').textContent='Submission failed. Check your connection and try again.'}}
+init();
+</script></body></html>
