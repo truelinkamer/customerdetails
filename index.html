@@ -15,7 +15,7 @@ button.o{background:none;color:var(--pri)}button:disabled{opacity:.4;cursor:not-
 .rv{background:var(--soft);border-radius:10px;padding:16px;margin:12px 0}.rv b{display:block;font-weight:600;margin-bottom:10px}.rv span{color:var(--mut);font-size:13px}
 .decl{height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13.5px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .decl div:last-child{direction:rtl;text-align:right}@media(max-width:600px){.decl{grid-template-columns:1fr}}
-.err{color:var(--err);margin-top:12px}:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.tip{background:var(--soft);border-radius:10px;padding:10px 14px;color:var(--mut);margin:20px 0 0}.err{color:var(--err);margin-top:12px}:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 </style></head><body><div class="card" id="app"><p>Loading…</p></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
@@ -33,6 +33,7 @@ async function init(){
 /* ---- read details from uploaded documents ---- */
 const load=s=>new Promise((r,j)=>{const e=document.createElement('script');e.src=s;e.onload=r;e.onerror=j;document.head.appendChild(e)});
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+async function prep(f){const b=await createImageBitmap(f),k=Math.min(6,Math.max(1,2400/Math.max(b.width,b.height))),cv=document.createElement('canvas');cv.width=Math.round(b.width*k);cv.height=Math.round(b.height*k);const c=cv.getContext('2d');c.imageSmoothingQuality='high';c.filter='grayscale(1) contrast(1.15)';c.drawImage(b,0,0,cv.width,cv.height);return cv}
 async function ocr(src){if(!window.Tesseract)await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');return(await Tesseract.recognize(src,'eng')).data.text}
 const MO={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 function dates(t){const o=[];let m;
@@ -65,10 +66,12 @@ function parse(k,t){const g={};
   while(!v&&(q=R.exec(t)))for(const ln of t.slice(q.index+q[0].length,q.index+q[0].length+200).split('\n').slice(0,3)){const c=clean(ln);if(c.length>3&&!LBL.test(c)){v=c;break}}
   if(!v){const f=/([^\n]*\b(?:L\.?L\.?C\.?|LLC|FZ-?LLC|FZE|FZCO|EST\.?|ESTABLISHMENT)[^\n]*)/i.exec(t);if(f)v=clean(f[1])}
   if(v.length>3)g.nm=v}
- const e=expiry(t);if(e)g.exp=e;return g}
+ let e=expiry(t);
+ if(!e&&k=='eid'){const z=/(\d{6})\d[MF<](\d{2})(\d{2})(\d{2})\d[A-Z<]{3}/.exec(t);if(z&&+z[3]>0&&+z[3]<13&&+z[4]>0&&+z[4]<32)e=`20${z[2]}-${z[3]}-${z[4]}`}
+ if(e)g.exp=e;return g}
 async function extract(f,k){const got={};
  const add=t=>{const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>got.no&&got.exp&&got.nm;
- if(f.type!=='application/pdf'){add(await ocr(f));return got}
+ if(f.type!=='application/pdf'){add(await ocr(await prep(f)));return got}
  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,N=Math.min(pdf.numPages,2);let t='';
@@ -93,10 +96,12 @@ const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]?'ok':''}" f
 const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="chk()">${t=='date'?`<small class="err" id="w_${id}"></small>`:''}`;
 function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','mobile','email'].forEach(k=>{if($(k))D[k]=$(k).value.trim()})}
 function render(){const nl=inv.tl_none;
- if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Provide these documents to proceed. JPG, PNG or PDF, maximum 10 MB.</p>
+ if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Attach your files first. Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
+ ${nl?'':up('f1','Trade licence copy','tl')}${up('f2','Owner’s Emirates ID copy','eid')}
+ <p class="tip">Details below are read from your files. Correct anything that looks wrong.</p>
  ${inp('nm','Company / customer name')}${inp('ow','Owner full name')}
- ${nl?'':up('f1','Trade licence copy','tl')+inp('tl_no','Trade licence number')+inp('tl_exp','Trade licence expiry date','date')}
- ${up('f2','Owner’s Emirates ID copy','eid')}${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}
+ ${nl?'':inp('tl_no','Trade licence number')+inp('tl_exp','Trade licence expiry date','date')}
+ ${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}
  <div class="row"><span></span><button id="nx" onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==2)app.innerHTML=`<h1>Contact details</h1><p class="s">We will use these to reach you.</p>
  ${inp('mobile','Mobile number','tel')}${inp('email','Email address','email')}
