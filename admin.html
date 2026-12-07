@@ -33,7 +33,7 @@ function draw(){const q=Q.toLowerCase(),l=location.href.replace(/admin\.html.*/,
  <div class="card"><div class="f" style="justify-content:space-between"><h2>${rows.length} customers · <span class="${todo?'pri':'ok'}">${todo} to verify</span> · <span class="${soon?'warn':'ok'}">${soon} expiring or expired</span></h2><input placeholder="Search" oninput="Q=this.value;draw()" value="${esc(Q)}"></div>
  <div class="tw"><table><tr><th>Customer ID</th><th>Name / Owner</th><th>Trade licence</th><th>Emirates ID</th><th>Contact</th><th>Status</th><th>Files</th></tr>
  ${f.map(r=>{const s=st(r);return `<tr><td><input size="10" value="${esc(r.customer_id)}" placeholder="Set ID" onchange="setId('${r.id}',this.value)"></td>
- <td>${esc(r.legal_name)||'<span class="m">Not filled yet</span>'}<br><span class="m">${esc(r.owner_name)}</span></td>
+ <td>${esc(r.legal_name)||'<span class="m">Not filled yet</span>'}${r.owner_name&&r.owner_name!==r.legal_name?`<br><span class="m">${esc(r.owner_name)}</span>`:''}</td>
  <td>${r.tl_none?'<span class="m">No trade licence</span>':esc(r.tl_no)+'<br>'+badge(r.tl_expiry)}${r.submitted_at?'':`<br><label class="m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> No trade licence</label>`}</td>
  <td>${esc(r.eid_no)}<br>${badge(r.eid_expiry)}</td><td>${esc(r.mobile)}<br>${esc(r.email)}</td>
  <td><span class="b ${s[0]}">${s[1]}</span>${r.submitted_at?`<br><span class="m">${new Date(r.agreed_at).toLocaleString('en-GB')}</span>`:`<br><a href="#" onclick="cp('${l}?t=${r.token}');return false">Copy link</a> · <a href="#" class="bad" onclick="del('${r.id}');return false">Delete</a>`}</td>

@@ -21,7 +21,7 @@ button.o{background:none;color:var(--pri)}button:disabled{opacity:.4;cursor:not-
 <script src="config.js"></script>
 <script>
 const sb=supabase.createClient(CFG.url,CFG.key),$=id=>document.getElementById(id),T=new URLSearchParams(location.search).get('t');
-const app=$('app'),D={files:{},note:{}};let inv,step=1;
+const app=$('app'),D={files:{},note:{}},RAW={},DBG=new URLSearchParams(location.search).has('debug');let inv,step=1;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
 async function init(){
@@ -34,7 +34,11 @@ async function init(){
 const load=s=>new Promise((r,j)=>{const e=document.createElement('script');e.src=s;e.onload=r;e.onerror=j;document.head.appendChild(e)});
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 async function prep(f){const b=await createImageBitmap(f),k=Math.min(6,Math.max(1,2400/Math.max(b.width,b.height))),cv=document.createElement('canvas');cv.width=Math.round(b.width*k);cv.height=Math.round(b.height*k);const c=cv.getContext('2d');c.imageSmoothingQuality='high';c.filter='grayscale(1) contrast(1.15)';c.drawImage(b,0,0,cv.width,cv.height);return cv}
-async function ocr(src){if(!window.Tesseract)await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');return(await Tesseract.recognize(src,'eng')).data.text}
+async function ocr(src,psm){if(!window.Tesseract)await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+ if(!psm)return(await Tesseract.recognize(src,'eng')).data.text;
+ const w=await Tesseract.createWorker('eng');await w.setParameters({tessedit_pageseg_mode:String(psm)});const r=await w.recognize(src);await w.terminate();return r.data.text}
+async function deep(cv,add,ok){add(await ocr(cv));if(ok())return;add(await ocr(cv,11));if(ok())return;
+ for(const[x,y]of[[0,.55],[.45,1]]){const c=document.createElement('canvas');c.width=cv.width;c.height=Math.round(cv.height*(y-x));c.getContext('2d').drawImage(cv,0,-Math.round(cv.height*x));add(await ocr(c));if(ok())return}}
 const MO={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 function dates(t){const o=[];let m;
  const a=/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/g;while(m=a.exec(t))o.push([m.index,+m[3],+m[2],+m[1]]);
@@ -67,23 +71,23 @@ function parse(k,t){const g={};
   if(!v){const f=/([^\n]*\b(?:L\.?L\.?C\.?|LLC|FZ-?LLC|FZE|FZCO|EST\.?|ESTABLISHMENT)[^\n]*)/i.exec(t);if(f)v=clean(f[1])}
   if(v.length>3)g.nm=v}
  let e=expiry(t);
- if(!e&&k=='eid'){const z=/(\d{6})\d[MF<](\d{2})(\d{2})(\d{2})\d[A-Z<]{3}/.exec(t);if(z&&+z[3]>0&&+z[3]<13&&+z[4]>0&&+z[4]<32)e=`20${z[2]}-${z[3]}-${z[4]}`}
+ if(!e&&k=='eid'){const z=/(\d{6})\s?\d\s?[MF<]\s?(\d{2})(\d{2})(\d{2})\s?\d\s?[A-Z]{3}/.exec(t);if(z&&+z[3]>0&&+z[3]<13&&+z[4]>0&&+z[4]<32)e=`20${z[2]}-${z[3]}-${z[4]}`}
  if(e)g.exp=e;return g}
 async function extract(f,k){const got={};
- const add=t=>{const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>got.no&&got.exp&&got.nm;
- if(f.type!=='application/pdf'){add(await ocr(await prep(f)));return got}
+ const add=t=>{RAW[k]=(RAW[k]||'')+'\n----\n'+t;const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>got.no&&got.exp&&got.nm;
+ if(f.type!=='application/pdf'){await deep(await prep(f),add,done);return got}
  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,N=Math.min(pdf.numPages,2);let t='';
  for(let i=1;i<=N;i++){t+=layerText((await(await pdf.getPage(i)).getTextContent()).items)+'\n'}
  if(t.replace(/\s/g,'').length>30)add(t);
- for(let i=1;i<=N&&!done();i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:3}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
-  await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;add(await ocr(cv))}
+ for(let i=1;i<=N&&!done();i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:4}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+  await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;await deep(cv,add,done)}
  return got}
 function layerText(items){const Ls=[];
  for(const it of items){if(!it.str)continue;const y=it.transform[5];let l=Ls.find(q=>Math.abs(q.y-y)<=3);if(!l){l={y,p:[]};Ls.push(l)}l.p.push({x:it.transform[4],w:it.width||0,s:it.str})}
  return Ls.sort((a,b)=>b.y-a.y).map(l=>{l.p.sort((a,b)=>a.x-b.x);let s='',e=null;for(const q of l.p){s+=(e!==null&&q.x-e>1.5?' ':'')+q.s;e=q.x+q.w}return s}).join('\n')}
-function apply(k,g){const m=k=='eid'?{nm:'ow',no:'eid_no',exp:'eid_exp'}:{nm:'nm',no:'tl_no',exp:'tl_exp'};let n=0;for(const x in m)if(g[x]){D[m[x]]=g[x];n++}return n}
+function apply(k,g){const m=k=='eid'?{nm:'ow',no:'eid_no',exp:'eid_exp'}:{nm:'nm',no:'tl_no',exp:'tl_exp'};let n=0;for(const x in m)if(g[x]){D[m[x]]=String(g[x]).toUpperCase();n++}if(k=='eid'&&inv.tl_none&&D.ow)D.nm=D.ow;return n}
 async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){alert('Maximum file size is 10 MB');return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
@@ -92,14 +96,15 @@ async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){a
 function chk(){const t=today();let bad=0;
  [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const x=el.value&&el.value<t;w.textContent=x?`Warning: this ${n} expired on ${el.value}. Upload a valid document to continue.`:'';if(x)bad=1});
  const b=$('nx');if(b)b.disabled=!!bad}
-const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small>${esc(D.note[k])}</small>`:''}`;
-const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="chk()">${t=='date'?`<small class="err" id="w_${id}"></small>`:''}`;
-function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','mobile','email'].forEach(k=>{if($(k))D[k]=$(k).value.trim()})}
+const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small>${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
+const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>${t=='date'?`<small class="err" id="w_${id}"></small>`:''}`;
+function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
+function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
  if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Attach your files first. Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
  ${nl?'':up('f1','Trade licence copy','tl')}${up('f2','Owner’s Emirates ID copy','eid')}
  <p class="tip">Details below are read from your files. Correct anything that looks wrong.</p>
- ${inp('nm','Company / customer name')}${inp('ow','Owner full name')}
+ ${nl?inp('ow','Customer name (as on Emirates ID)'):inp('nm','Company / customer name')+inp('ow','Owner full name')}
  ${nl?'':inp('tl_no','Trade licence number')+inp('tl_exp','Trade licence expiry date','date')}
  ${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}
  <div class="row"><span></span><button id="nx" onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
@@ -107,24 +112,24 @@ function render(){const nl=inv.tl_none;
  ${inp('mobile','Mobile number','tel')}${inp('email','Email address','email')}
  <div class="row"><button class="o" onclick="go(1)">Back</button><button onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
  if(step==3)app.innerHTML=`<h1>Review and confirm</h1>
- <div class="rv"><span>Company / customer name</span><b>${esc(D.nm)}</b><span>Owner</span><b>${esc(D.ow)}</b>
+ <div class="rv"><span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner</span><b>${esc(D.ow)}</b>`}
  ${nl?'':`<span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b>`}
  <span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>
  <span>Files</span><b>${nl?'':esc(D.files.tl.name)+'<br>'}${esc(D.files.eid.name)}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div>
  <label>Declaration</label><div class="decl" tabindex="0"><div>${en()}</div><div>${ar()}</div></div>
  <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" onchange="$('sub').disabled=!this.checked"> I have read and accept this declaration and confirm I am legally authorised to sign for the company.</label>
  <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" disabled onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
-function en(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`,co=CFG.company;return `<p>I, ${o}, owner of ${n}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of ${n} shall be the responsibility of ${n} and of me personally as its owner.</p>
+function en(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`,co=CFG.company;return `${inv.tl_none?`<p>I, ${o}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of me shall be my sole responsibility.</p>`:`<p>I, ${o}, owner of ${n}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of ${n} shall be the responsibility of ${n} and of me personally as its owner.</p>`}
 <p>I acknowledge that all such credit amounts are clear and undisputed, and I undertake to pay them in full upon request from True Link, without any delay, objection, or excuse.</p>
 <p>I understand that if I fail, neglect, or refuse to make the required payment, or discontinue payment during the ongoing works, such act shall be considered a violation and breach of trust. In such case, True Link shall have the full right to proceed legally against me, whether through civil or criminal proceedings, and to take all necessary legal actions, including precautionary seizure of my assets, filing a travel ban request, and any other measures permissible under UAE law.</p>
 <p>I acknowledge that this declaration is made voluntarily and with full legal awareness of its implications. I undertake not to challenge or dispute its validity at any time in the future, and I remain fully bound by its terms.</p><p>Signed electronically in the Emirate of Dubai, UAE, on ${fmt()}.</p>`}
-function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `<p>أقرّ أنا ${o}، مالك ${n}، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${esc(CFG.company)}</b> للمنشأة المذكورة أو نيابة عنها تكون على مسؤولية ${n} وعلى مسؤوليتي الشخصية بصفتي المالك.</p>
+function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `${inv.tl_none?`<p>أقرّ أنا ${o}، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${esc(CFG.company)}</b> لي أو نيابة عني تكون على مسؤوليتي الشخصية.</p>`:`<p>أقرّ أنا ${o}، مالك ${n}، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${esc(CFG.company)}</b> للمنشأة المذكورة أو نيابة عنها تكون على مسؤولية ${n} وعلى مسؤوليتي الشخصية بصفتي المالك.</p>`}
 <p>وأقرّ بأن جميع هذه المبالغ المستحقة واضحة وغير قابلة للنزاع، وأتعهد بسدادها كاملة فور طلبها من الشركة دون أي تأخير أو اعتراض أو عذر.</p>
 <p>وأفهم وأقرّ بأنه في حال امتناعي أو إهمالي أو رفضي سداد المبلغ المطلوب، أو توقفت عن السداد أثناء سير الأعمال، فإن ذلك يُعتبر مخالفة وإخلالاً بالأمانة، ويحق للشركة اتخاذ جميع الإجراءات القانونية ضدي، سواء المدنية أو الجزائية، بما في ذلك الحجز التحفظي على أموالي، وطلب منع السفر، وأي إجراءات أخرى يجيزها القانون في دولة الإمارات العربية المتحدة.</p>
 <p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p><p>حُرّر ووُقّع إلكترونياً في إمارة دبي، الإمارات العربية المتحدة.</p>`}
 function go(n){keep();const e=$('e');
  if(n>step){let m='';
-  if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m='Enter the company name and the owner name.';
+  if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner name.';
    else if(!inv.tl_none&&(!D.files.tl||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
    else if(!D.files.eid||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.'}
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.'}
