@@ -1,5 +1,5 @@
 window.CFG={
   url:"https://tqnokttkmbtpkzpaaxvk.supabase.co",
-  key:"sb_publishable_JkpAMg8bEZfxE68EVtFVFw_Wnzk2lWu",
+  key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRxbm9rdHRrbWJ0cGt6cGFheHZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQ1NDAsImV4cCI6MjExMDA1MDU0MH0.TzlTnmhVLJZRkic5tmLcZm2B3ICgBDE-A1C-NOQkuEU",
   company:"TRUE LINK GOVERNMENT TRANSACTION CENTER L.L.C"
 };
