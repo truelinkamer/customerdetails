@@ -36,11 +36,19 @@ const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOStr
 async function ocr(src){if(!window.Tesseract)await load('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');return(await Tesseract.recognize(src,'eng')).data.text}
 const MO={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
 function dates(t){const o=[];let m;
- const a=/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/g;while(m=a.exec(t))o.push([+m[3],+m[2],+m[1]]);
- const b=/(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/g;while(m=b.exec(t))o.push([+m[1],+m[2],+m[3]]);
- const c=/(\d{1,2})[\s\-]([A-Za-z]{3})[a-z]*[\s\-,]+(\d{4})/g;while(m=c.exec(t)){const n=MO[m[2].toLowerCase()];if(n)o.push([+m[3],n,+m[1]])}
- return o.filter(([y,m,d])=>y>2000&&y<2100&&m>0&&m<13&&d>0&&d<32).map(([y,m,d])=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`).sort()}
-function expiry(t){const m=/expir[a-z]*[\s:.\-]{0,25}([^\n]{0,30}(?:\n[^\n]{0,30})?)/i.exec(t);const l=m&&dates(m[1]);if(l&&l.length)return l[0];const all=dates(t);return all.length?all[all.length-1]:''}
+ const a=/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/g;while(m=a.exec(t))o.push([m.index,+m[3],+m[2],+m[1]]);
+ const b=/(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/g;while(m=b.exec(t))o.push([m.index,+m[1],+m[2],+m[3]]);
+ const c=/(\d{1,2})[\s\-]([A-Za-z]{3})[a-z]*[\s\-,]+(\d{4})/g;while(m=c.exec(t)){const n=MO[m[2].toLowerCase()];if(n)o.push([m.index,+m[3],n,+m[1]])}
+ return o.filter(([i,y,m,d])=>y>2000&&y<2100&&m>0&&m<13&&d>0&&d<32).sort((p,q)=>p[0]-q[0]).map(([i,y,m,d])=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`)}
+function loose(s){/* date misread by OCR, e.g. o7/0712022 */
+ for(const w of s.split(/\s+/)){const d=w.replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/[^0-9]/g,'');
+  if(w.replace(/[\/\-.]/g,'').length<7)continue;
+  const c=d.length==8?[d]:d.length==9?[d.slice(0,4)+d.slice(5),d.slice(0,2)+d.slice(3)]:d.length==10?[d.slice(0,2)+d.slice(3,5)+d.slice(6)]:[];
+  for(const x of c)for(const[y,m,dd]of[[+x.slice(4),+x.slice(2,4),+x.slice(0,2)],[+x.slice(0,4),+x.slice(4,6),+x.slice(6)]])
+   if(y>2000&&y<2100&&m>0&&m<13&&dd>0&&dd<32)return `${y}-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`}return''}
+function expiry(t){const m=/expir[a-z]*/i.exec(t);if(!m)return'';
+ const s=t.slice(m.index+m[0].length,m.index+m[0].length+70),sl=s.split('\n'),near=sl[0].slice(0,40)+' '+(sl[1]||'').slice(0,30);
+ const l=dates(near);return l.length?l[0]:loose(sl[0].slice(0,40))||loose(sl[1]||'')}
 const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').trim();
 function parse(k,t){const g={};
  if(k=='eid'){
