@@ -46,9 +46,14 @@ function loose(s){/* date misread by OCR, e.g. o7/0712022 */
   const c=d.length==8?[d]:d.length==9?[d.slice(0,4)+d.slice(5),d.slice(0,2)+d.slice(3)]:d.length==10?[d.slice(0,2)+d.slice(3,5)+d.slice(6)]:[];
   for(const x of c)for(const[y,m,dd]of[[+x.slice(4),+x.slice(2,4),+x.slice(0,2)],[+x.slice(0,4),+x.slice(4,6),+x.slice(6)]])
    if(y>2000&&y<2100&&m>0&&m<13&&dd>0&&dd<32)return `${y}-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`}return''}
-function expiry(t){const m=/expir[a-z]*/i.exec(t);if(!m)return'';
- const s=t.slice(m.index+m[0].length,m.index+m[0].length+70),sl=s.split('\n'),near=sl[0].slice(0,40)+' '+(sl[1]||'').slice(0,30);
- const l=dates(near);return l.length?l[0]:loose(sl[0].slice(0,40))||loose(sl[1]||'')}
+function expiry(t){
+ const L=/exp[il1][a-z]{1,6}/gi;let m;
+ while(m=L.exec(t)){const sl=t.slice(m.index+m[0].length,m.index+m[0].length+90).split('\n'),l=dates(sl[0].slice(0,45)+' '+(sl[1]||'').slice(0,30));
+  const r=l.length?l[0]:loose(sl[0].slice(0,45))||loose(sl[1]||'');if(r)return r}
+ const ex=new Set(),I=/issu[a-z]*|birth|print|born/gi;
+ while(m=I.exec(t)){const d=dates(t.slice(m.index,m.index+50));if(d[0])ex.add(d[0])}
+ const c=dates(t).filter(d=>!ex.has(d)).sort();return c.length?c[c.length-1]:''}
+const LBL=/^(?:licen|legal|issue|expir|regist|address|activity|nationality|date|trade|company|business|firm|name|no\b|number)/i;
 const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').trim();
 function parse(k,t){const g={};
  if(k=='eid'){
@@ -56,9 +61,10 @@ function parse(k,t){const g={};
   const n=/\bname\b[\s:.\-]*([A-Za-z][^\n]{2,70})/i.exec(t);if(n){const v=clean(n[1]);if(v.length>2)g.nm=v}}
  else{
   const m=/licen[cs]e\s*(?:no\.?|number|#)[\s:.\-]*([A-Z0-9][A-Z0-9\-\/]{3,19})/i.exec(t);if(m&&/\d/.test(m[1]))g.no=m[1];
-  const n=/(?:business|company|firm|trade)\s*name[\s:.\-]*([^\n]{3,90})/i.exec(t);let v=n&&clean(n[1]);
-  if(!v||v.length<4){const f=/([^\n]*\b(?:L\.?L\.?C\.?|LLC|FZ-?LLC|FZE|FZCO|ESTABLISHMENT)[^\n]*)/i.exec(t);if(f)v=clean(f[1])}
-  if(v&&v.length>3)g.nm=v}
+  const R=/(?:(?:business|company|firm|trade|establishment|commercial|legal)\s*name|name\s*of\s*(?:the\s*)?(?:company|establishment|business|firm))[\s:.\-]*/gi;let v='',q;
+  while(!v&&(q=R.exec(t)))for(const ln of t.slice(q.index+q[0].length,q.index+q[0].length+200).split('\n').slice(0,3)){const c=clean(ln);if(c.length>3&&!LBL.test(c)){v=c;break}}
+  if(!v){const f=/([^\n]*\b(?:L\.?L\.?C\.?|LLC|FZ-?LLC|FZE|FZCO|EST\.?|ESTABLISHMENT)[^\n]*)/i.exec(t);if(f)v=clean(f[1])}
+  if(v.length>3)g.nm=v}
  const e=expiry(t);if(e)g.exp=e;return g}
 async function extract(f,k){const got={};
  const add=t=>{const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>got.no&&got.exp&&got.nm;
@@ -66,11 +72,14 @@ async function extract(f,k){const got={};
  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,N=Math.min(pdf.numPages,2);let t='';
- for(let i=1;i<=N;i++){const L=[];let y=null;for(const it of(await(await pdf.getPage(i)).getTextContent()).items){if(y===null||Math.abs(it.transform[5]-y)>3){L.push([]);y=it.transform[5]}L[L.length-1].push(it.str)}t+=L.map(l=>l.join(' ')).join('\n')+'\n'}
+ for(let i=1;i<=N;i++){t+=layerText((await(await pdf.getPage(i)).getTextContent()).items)+'\n'}
  if(t.replace(/\s/g,'').length>30)add(t);
  for(let i=1;i<=N&&!done();i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:3}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
   await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;add(await ocr(cv))}
  return got}
+function layerText(items){const Ls=[];
+ for(const it of items){if(!it.str)continue;const y=it.transform[5];let l=Ls.find(q=>Math.abs(q.y-y)<=3);if(!l){l={y,p:[]};Ls.push(l)}l.p.push({x:it.transform[4],w:it.width||0,s:it.str})}
+ return Ls.sort((a,b)=>b.y-a.y).map(l=>{l.p.sort((a,b)=>a.x-b.x);let s='',e=null;for(const q of l.p){s+=(e!==null&&q.x-e>1.5?' ':'')+q.s;e=q.x+q.w}return s}).join('\n')}
 function apply(k,g){const m=k=='eid'?{nm:'ow',no:'eid_no',exp:'eid_exp'}:{nm:'nm',no:'tl_no',exp:'tl_exp'};let n=0;for(const x in m)if(g[x]){D[m[x]]=g[x];n++}return n}
 async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){alert('Maximum file size is 10 MB');return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
