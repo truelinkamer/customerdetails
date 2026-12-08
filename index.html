@@ -29,8 +29,8 @@ async function init(){
  const{data}=await sb.rpc('get_invite',{t:T});inv=data&&data[0];
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
  const S=inv.status;
- if(S=='submitted')return app.innerHTML='<h1>Under review</h1><p class="s">Thank you. We received your details and are checking them. We will email you.</p>';
- if(S=='accepted')return app.innerHTML=`<h1>Registration complete</h1><p class="s">You are registered with TRUE LINK.<br>Customer name: <b>${esc(inv.legal_name)}</b><br>Customer ID: <b>${esc(inv.customer_id)}</b></p>`;
+ if(S=='submitted')return app.innerHTML='<h1>Under review</h1><p class="s">Thank you. We received your documents and are checking them. We will email you.</p>';
+ if(S=='accepted')return app.innerHTML=`<h1>${inv.kind=='existing'?'Documents updated':'Registration complete'}</h1><p class="s">${inv.kind=='existing'?'Your details with TRUE LINK are up to date.':'You are registered with TRUE LINK.'}<br>Customer name: <b>${esc(inv.legal_name)}</b><br>Customer ID: <b>${esc(inv.customer_id)}</b></p>`;
  if(S=='rejected')return app.innerHTML=`<h1>Registration not accepted</h1><p class="s">${esc(inv.admin_note)}</p>`;
  if(S=='info_needed'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
@@ -109,12 +109,13 @@ function chk(){const t=today();let bad=0;
  [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const v=el.dataset.v,x=v&&v<t;w.textContent=x?`Warning: this ${n} expired on ${v}. Upload a valid document to continue.`:'';if(x)bad=1});
  const b=$('nx');if(b)b.disabled=!!bad}
 const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]||D.have[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):D.have[k]?'Already uploaded. Click to replace':'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small style="${D.note[k][0]=='⚠'?'color:var(--err)':''}">${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
+const ex=()=>inv&&inv.kind=='existing';
 const dmy=v=>v?v.split('-').reverse().join('/'):'';
 const inp=(id,l,t='text')=>t=='date'?`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
 function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
- if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Attach your files first. Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
+ if(step==1)app.innerHTML=`<h1>${ex()?'Update your documents':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files first.':'Attach your files first.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
  <p class="tip" style="margin:0 0 8px"><b>Note:</b> All documents must be valid. Expired documents cannot be accepted.</p>
  ${inv.customer_id?`<p class="tip" style="margin:0 0 8px">Customer ID: <b>${esc(inv.customer_id)}</b></p>`:''}
  ${inv.status=='info_needed'?`<p class="tip" style="color:var(--err)"><b>More information needed:</b> ${esc(inv.admin_note)}</p>`:''}
@@ -163,7 +164,7 @@ async function submit(){if(!D.files.sig)return $('e').textContent='Upload the si
  const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_sig_path:p.sig||null,p_extra:ex});
  if(error)throw error;if(!data)throw{message:'This link was already used.'};
  sb.functions.invoke(CFG.mail||'notify',{body:{token:T}});
- app.innerHTML='<h1>Thank you</h1><p class="s">Your documents and declaration were received. We will check them and email you the result.</p>'}
+ app.innerHTML=`<h1>Thank you</h1><p class="s">Your ${ex()?'updated ':''}documents and declaration were received. We will check them and email you the result.</p>`}
  catch(x){b.disabled=false;b.textContent='Submit';$('e').textContent='Submission failed: '+(x&&x.message||'please try again.')}}
 {const r0=render;render=function(){r0();chk()}}
 init();
