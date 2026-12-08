@@ -1,51 +1,74 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
 <style>
-:root{--bg:#eef3f8;--card:#fff;--ink:#101828;--mut:#667085;--pri:#0b63a8;--line:#d5dfea;--ok:#067647;--warn:#b54708;--bad:#b42318}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1a26;--card:#16222f;--ink:#e8eef5;--mut:#9fb0c2;--pri:#5eb0f0;--line:#2b3d50;--ok:#6ce9a6;--warn:#fec84b;--bad:#ff8a80}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;padding:20px}
-.w{max-width:1300px;margin:auto}.card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px}
-h1{margin:0 0 12px;font-size:24px}h2{margin:0;font-size:16px}
-input{padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}input[type=checkbox]{padding:0}
-button{padding:9px 16px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;cursor:pointer}button.o{background:none;color:var(--pri)}
-button.s{padding:4px 10px;font-size:12px;margin:2px 2px 0 0}button.g{background:var(--ok);border-color:var(--ok)}button.r{background:var(--bad);border-color:var(--bad)}button.i{background:var(--warn);border-color:var(--warn)}
-.f{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:1100px}
-th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500}
-.b{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid currentColor;white-space:nowrap}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.pri{color:var(--pri)}.m{color:var(--mut)}
-a{color:var(--pri)}:focus-visible{outline:2px solid var(--pri)}
-</style></head><body><div class="w" id="app"></div>
+:root{--bg:#f3f6fa;--card:#fff;--ink:#0f172a;--mut:#64748b;--pri:#0b63a8;--line:#e2e8f0;--soft:#f8fafc;--ok:#067647;--okb:#ecfdf3;--warn:#b54708;--warnb:#fffaeb;--bad:#b42318;--badb:#fef3f2;--prib:#eff8ff;--gray:#475467;--grayb:#f2f4f7}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1420;--card:#131f2d;--ink:#e8eef5;--mut:#94a3b8;--pri:#5eb0f0;--line:#243447;--soft:#182636;--ok:#6ce9a6;--okb:#0f2e22;--warn:#fec84b;--warnb:#33270b;--bad:#ff8a80;--badb:#3a1512;--prib:#10283d;--gray:#cbd5e1;--grayb:#1f2d3d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}
+.top{background:#0b2a46;color:#fff}.top .in{max-width:1280px;margin:auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand b{font-size:18px;letter-spacing:.5px}.brand span{margin-left:10px;opacity:.75;font-size:13px;padding-left:10px;border-left:1px solid rgba(255,255,255,.35)}
+.wrap{max-width:1280px;margin:auto;padding:20px}
+h2{margin:0;font-size:16px}h3{margin:22px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer}.stat.on{border-color:var(--pri);box-shadow:0 0 0 2px var(--prib)}
+.stat span{font-size:12px}.stat b{display:block;font-size:28px;line-height:1.2}
+.c-pri{color:var(--pri)}.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-bad{color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}@media(max-width:860px){.two{grid-template-columns:1fr}}
+.two .card{margin:0}.two p{margin:4px 0 12px}
+input{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;max-width:100%}input[type=checkbox]{padding:0}
+button{padding:9px 16px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;font-weight:500;cursor:pointer}
+button.o{background:none;color:var(--pri)}button.s{padding:5px 12px;font-size:13px}button.g{background:var(--ok);border-color:var(--ok)}button.i{background:var(--warn);border-color:var(--warn)}button.r{background:var(--bad);border-color:var(--bad)}button.r.o{background:none;color:var(--bad)}
+button.g1{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}button.g2{background:transparent;color:#fecdca;border-color:rgba(254,205,202,.5)}
+.f{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:760px}
+th{text-align:left;padding:10px 10px;color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}tr.rw{cursor:pointer}tr.rw:hover td{background:var(--soft)}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--okb);color:var(--ok)}.p-warn{background:var(--warnb);color:var(--warn)}.p-bad{background:var(--badb);color:var(--bad)}.p-pri{background:var(--prib);color:var(--pri)}.p-gray{background:var(--grayb);color:var(--gray)}
+.m{color:var(--mut)}.bad{color:var(--bad)}
+.ov{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;justify-content:flex-end;z-index:20}
+.dr{width:min(560px,100%);background:var(--card);height:100%;overflow:auto;padding:24px}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:8px 12px}.note{background:var(--warnb);color:var(--warn);border-radius:10px;padding:10px 14px;margin-top:14px}
+a{color:var(--pri)}:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+</style></head><body><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="config.js"></script>
 <script>
-const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');let rows=[],Q='';
+const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');let rows=[],Q='',sel=null,F='all';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const ST={new:['warn','Waiting for customer'],submitted:['pri','Needs review'],info_needed:['warn','More info requested'],accepted:['ok','Accepted'],rejected:['bad','Rejected']};
+const ST={new:['p-warn','Waiting for customer'],submitted:['p-pri','Needs review'],info_needed:['p-warn','More info requested'],accepted:['p-ok','Accepted'],rejected:['p-bad','Rejected']};
 const st=r=>ST[r.status]||ST.new,base=()=>location.href.replace(/admin\.html.*/,'index.html');
-function badge(d){if(!d)return'<span class="m">—</span>';const n=Math.ceil((new Date(d)-new Date())/864e5);
- const c=n<0?'bad':n<=60?'warn':'ok',t=n<0?`Expired ${-n}d ago`:n<=60?`${n} days left`:'Valid';return `${d}<br><span class="b ${c}">${t}</span>`}
+function badge(d){if(!d)return'';const n=Math.ceil((new Date(d)-new Date())/864e5),c=n<0?'p-bad':n<=60?'p-warn':'p-ok',x=n<0?`Expired ${-n}d ago`:n<=60?`${n} days left`:'Valid';return `<span class="m">${d}</span> <span class="pill ${c}">${x}</span>`}
 async function boot(){const{data:{session}}=await sb.auth.getSession();session?load():login()}
-function login(m=''){app.innerHTML=`<div class="card" style="max-width:360px;margin:60px auto"><h1>Admin sign in</h1><div class="f" style="flex-direction:column;align-items:stretch"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button onclick="signin()">Sign in</button><span class="bad">${m}</span></div></div>`}
+function login(m=''){app.innerHTML=`<div class="card" style="max-width:380px;width:calc(100% - 32px);margin:90px auto"><h2 style="font-size:22px;margin-bottom:14px">Admin sign in</h2><div class="f" style="flex-direction:column;align-items:stretch"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button onclick="signin()">Sign in</button><span class="bad">${m}</span></div></div>`}
 async function signin(){const{error}=await sb.auth.signInWithPassword({email:em.value,password:pw.value});error?login('Wrong email or password'):load()}
 async function load(){const{data,error}=await sb.from('customers').select('*').order('created_at',{ascending:false});if(error)return login(error.message);rows=data;draw()}
-function draw(){const q=Q.toLowerCase(),
- f=rows.filter(r=>[r.legal_name,r.owner_name,r.customer_id,r.tl_no,r.eid_no,r.trn,r.mobile,r.email].join(' ').toLowerCase().includes(q)),
- soon=rows.filter(r=>r.status=='accepted'&&[r.tl_expiry,r.eid_expiry].some(d=>d&&(new Date(d)-new Date())/864e5<=60)).length,todo=rows.filter(r=>r.status=='submitted').length;
- app.innerHTML=`<div class="f" style="justify-content:space-between"><h1>Customers</h1><div class="f"><button class="o" style="color:var(--bad);border-color:var(--bad)" onclick="clearAll()">Clear all data</button><button class="o" onclick="sb.auth.signOut().then(login)">Sign out</button></div></div>
- <div class="card"><div class="f" style="align-items:flex-start;gap:28px">
- <div style="flex:1;min-width:300px"><h2>Existing customer</h2><p class="m" style="margin:4px 0 10px">You already have a customer ID. The link is emailed to the customer.</p>
-  <div class="f"><input id="xid" placeholder="Customer ID *" size="14"><input id="xnm" placeholder="Name (optional)" size="20"><input id="xem" type="email" placeholder="Customer email *" size="24"><label class="f"><input type="checkbox" id="xnl"> No trade licence</label><button onclick="add('existing')">Create and email link</button></div></div>
- <div style="flex:1;min-width:300px"><h2>New customer</h2><p class="m" style="margin:4px 0 10px">The customer fills in everything. You review, accept and give the ID.</p>
-  <div class="f"><input id="nem" type="email" placeholder="Customer email *" size="24"><label class="f"><input type="checkbox" id="nnl"> No trade licence</label><button onclick="add('new')">Create and email link</button></div></div></div></div>
- <div class="card"><div class="f" style="justify-content:space-between"><h2>${rows.length} customers · <span class="${todo?'pri':'ok'}">${todo} to review</span> · <span class="${soon?'warn':'ok'}">${soon} expiring or expired</span></h2><input placeholder="Search" oninput="Q=this.value;draw()" value="${esc(Q)}"></div>
- <div class="tw"><table><tr><th>Customer ID</th><th>Name / Owner</th><th>Trade licence</th><th>Emirates ID</th><th>VAT TRN</th><th>Contact</th><th>Status</th><th>Review</th></tr>
- ${f.map(r=>{const s=st(r),sub=!!r.submitted_at,x=r.extra_paths||[];return `<tr><td><input size="10" value="${esc(r.customer_id)}" placeholder="Set ID" onchange="setId('${r.id}',this.value)"></td>
- <td>${esc(r.legal_name)||'<span class="m">Not filled yet</span>'}${r.kind=='existing'?' <span class="b m">Existing</span>':''}${r.owner_name&&r.owner_name!==r.legal_name?`<br><span class="m">${esc(r.owner_name)}</span>`:''}</td>
- <td>${r.tl_none?'<span class="m">No trade licence</span>':esc(r.tl_no)+'<br>'+badge(r.tl_expiry)}${sub?'':`<br><label class="m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> No trade licence</label>`}</td>
- <td>${esc(r.eid_no)}<br>${badge(r.eid_expiry)}</td><td>${esc(r.trn)||'<span class="m">—</span>'}</td><td>${esc(r.mobile)}<br>${esc(r.email)}</td>
- <td><span class="b ${s[0]}">${s[1]}</span>${r.admin_note?`<br><span class="m">${esc(r.admin_note)}</span>`:''}${sub?`<br><span class="m">${new Date(r.status_at||r.agreed_at).toLocaleString('en-GB')}</span>`:''}
-  ${['new','info_needed'].includes(r.status)?`<br><a href="#" onclick="cp('${base()}?t=${r.token}');return false">Copy link</a>`:''}<br><a href="#" class="bad" onclick="del('${r.id}');return false">Delete</a>${['new','accepted','rejected','info_needed'].includes(r.status)?` · <a href="#" onclick="mail('${r.id}');return false">Resend email</a>`:''}</td>
- <td>${sub?`${r.tl_path?`<a href="#" onclick="view('${r.tl_path}');return false">Licence</a> · `:''}<a href="#" onclick="view('${r.eid_path}');return false">Emirates ID</a>${r.vat_path?` · <a href="#" onclick="view('${r.vat_path}');return false">VAT</a>`:''}${x.map((p,i)=>` · <a href="#" onclick="view('${p}');return false">Extra ${i+1}</a>`).join('')}
-  ${r.sig_path?` · <a href="#" onclick="view('${r.sig_path}');return false">Signed copy</a>`:''}<br><span class="m">${r.sign_method=='signed_copy'?'Signed copy uploaded':'Accepted by tick only'}</span><br><a href="#" onclick="decl('${r.id}');return false">Declaration record</a> · <a href="#" onclick="zip('${r.id}');return false">Download ZIP</a><br>
-  <button class="s g" onclick="act('${r.id}','accepted')">Accept</button><button class="s i" onclick="act('${r.id}','info_needed')">More info</button><button class="s r" onclick="act('${r.id}','rejected')">Reject</button>`:''}</td></tr>`}).join('')}</table></div></div>`}
+const soon=r=>r.status=='accepted'&&[r.tl_expiry,r.eid_expiry].some(d=>d&&(new Date(d)-new Date())/864e5<=60);
+const FL={all:()=>true,submitted:r=>r.status=='submitted',waiting:r=>['new','info_needed'].includes(r.status),accepted:r=>r.status=='accepted',rejected:r=>r.status=='rejected',soon};
+function draw(){const q=Q.toLowerCase(),card=(k,l,c)=>`<div class="stat ${F==k?'on':''}" onclick="F='${k}';draw()"><span class="m">${l}</span><b class="${c||''}">${rows.filter(FL[k]).length}</b></div>`,
+ f=rows.filter(FL[F]).filter(r=>[r.legal_name,r.owner_name,r.customer_id,r.tl_no,r.eid_no,r.trn,r.mobile,r.email].join(' ').toLowerCase().includes(q)),sr=sel&&rows.find(r=>r.id==sel);
+ app.innerHTML=`<div class="top"><div class="in"><div class="brand"><b>TRUE LINK</b><span>Customer Registration</span></div><div class="f"><button class="g2 s" onclick="clearAll()">Clear all data</button><button class="g1 s" onclick="sb.auth.signOut().then(login)">Sign out</button></div></div></div>
+ <div class="wrap"><div class="stats">${card('all','All customers')}${card('submitted','Needs review','c-pri')}${card('waiting','Waiting for customer','c-warn')}${card('accepted','Accepted','c-ok')}${card('rejected','Rejected','c-bad')}${card('soon','Expiring within 60 days','c-warn')}</div>
+ <div class="two"><div class="card"><h2>Existing customer</h2><p class="m">You already have a customer ID. The link is emailed to the customer.</p>
+  <div class="f"><input id="xid" placeholder="Customer ID *" size="12"><input id="xnm" placeholder="Name (optional)" size="18"><input id="xem" type="email" placeholder="Customer email *" size="22"><label class="f m"><input type="checkbox" id="xnl"> No trade licence</label><button onclick="add('existing')">Create and email link</button></div></div>
+ <div class="card"><h2>New customer</h2><p class="m">The customer fills in everything. You review, accept and give the ID.</p>
+  <div class="f"><input id="nem" type="email" placeholder="Customer email *" size="26"><label class="f m"><input type="checkbox" id="nnl"> No trade licence</label><button onclick="add('new')">Create and email link</button></div></div></div>
+ <div class="card"><div class="f between"><h2>Customers <span class="m" style="font-weight:400">(${f.length})</span></h2><input id="q" placeholder="Search name, ID, number, email" size="32" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)" value="${esc(Q)}"></div>
+ <div class="tw"><table><tr><th>Customer</th><th>Trade licence</th><th>Emirates ID</th><th>Status</th><th></th></tr>
+ ${f.map(r=>{const s=st(r);return `<tr class="rw" onclick="sel='${r.id}';draw()"><td><b>${esc(r.legal_name)||'<span class="m">Awaiting customer</span>'}</b>${r.kind=='existing'?' <span class="pill p-gray">Existing</span>':''}<br><span class="m">${r.customer_id?'ID '+esc(r.customer_id):'No ID yet'}${r.owner_name&&r.owner_name!==r.legal_name?' · '+esc(r.owner_name):''}</span></td>
+ <td>${r.tl_none?'<span class="m">No trade licence</span>':r.tl_no?esc(r.tl_no)+'<br>'+badge(r.tl_expiry):'<span class="m">—</span>'}</td><td>${r.eid_expiry?badge(r.eid_expiry):'<span class="m">—</span>'}</td>
+ <td><span class="pill ${s[0]}">${s[1]}</span><br><span class="m">${new Date(r.status_at||r.created_at).toLocaleDateString('en-GB')}</span></td><td style="text-align:right"><button class="o s">Review</button></td></tr>`}).join('')||'<tr><td colspan="5" class="m" style="padding:28px;text-align:center">No customers to show.</td></tr>'}</table></div></div></div>${sr?drawer(sr):''}`}
+function drawer(r){const s=st(r),sub=!!r.submitted_at,x=r.extra_paths||[],V=(p,l)=>p?`<button class="o s" onclick="view('${p}')">${l}</button> `:'',
+ kv=(k,v)=>`<div class="m">${k}</div><div>${v||'<span class="m">—</span>'}</div>`;
+ return `<div class="ov" onclick="if(event.target==this){sel=null;draw()}"><aside class="dr">
+ <div class="f between" style="align-items:flex-start"><div><h2 style="font-size:20px;margin-bottom:6px">${esc(r.legal_name)||'New customer link'}</h2><span class="pill ${s[0]}">${s[1]}</span> ${r.kind=='existing'?'<span class="pill p-gray">Existing customer</span>':''}</div><button class="o s" onclick="sel=null;draw()">Close</button></div>
+ ${r.admin_note?`<div class="note">${esc(r.admin_note)}</div>`:''}
+ <h3>Customer ID</h3><input id="cid" value="${esc(r.customer_id)}" placeholder="Enter customer ID" onchange="setId('${r.id}',this.value)">
+ <h3>Details</h3><div class="kv">${kv('Owner',esc(r.owner_name))}${kv('Trade licence',r.tl_none?'No trade licence':esc(r.tl_no)+(r.tl_expiry?'<br>'+badge(r.tl_expiry):''))}${kv('Emirates ID',esc(r.eid_no)+(r.eid_expiry?'<br>'+badge(r.eid_expiry):''))}${kv('VAT TRN',esc(r.trn))}${kv('Mobile',esc(r.mobile))}${kv('Email',esc(r.email))}${kv('Declaration',sub?(r.sign_method=='signed_copy'?'Signed copy uploaded':'Accepted by tick only'):'')}${kv('Submitted',sub?new Date(r.agreed_at).toLocaleString('en-GB'):'')}</div>
+ ${sub?`<h3>Documents</h3><div class="f">${V(r.tl_path,'Trade licence')}${V(r.eid_path,'Emirates ID')}${V(r.vat_path,'VAT certificate')}${V(r.sig_path,'Signed declaration')}${x.map((p,i)=>V(p,'Extra '+(i+1))).join('')}</div>
+ <div class="f" style="margin-top:10px"><button class="o s" onclick="decl('${r.id}')">Declaration record</button><button class="o s" onclick="zip('${r.id}')">Download ZIP</button></div>
+ <h3>Decision</h3><div class="f"><button class="g" onclick="act('${r.id}','accepted')">Accept</button><button class="i" onclick="act('${r.id}','info_needed')">More info</button><button class="r" onclick="act('${r.id}','rejected')">Reject</button></div>`:`<h3>Options</h3><label class="f m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> Customer has no trade licence</label>`}
+ <h3>Link and email</h3><div class="f">${['new','info_needed'].includes(r.status)?`<button class="o s" onclick="cp('${base()}?t=${r.token}')">Copy link</button>`:''}${r.status!='submitted'?`<button class="o s" onclick="mail('${r.id}')">Resend email</button>`:''}</div>
+ <h3 class="bad">Danger zone</h3><button class="r o s" onclick="del('${r.id}')">Delete customer and files</button></aside></div>`}
 async function add(kind){const x=kind=='existing',g=i=>document.getElementById(i),email=(g(x?'xem':'nem').value||'').trim(),nl=g(x?'xnl':'nnl').checked,
  cid=x?g('xid').value.trim().toUpperCase():null,nm=x?g('xnm').value.trim().toUpperCase():null;
  if(!/^\S+@\S+\.\S+$/.test(email))return alert('Enter a valid customer email.');
@@ -62,13 +85,13 @@ async function wipe(tokens){const s=sb.storage.from('docs');let dirs=tokens;
 async function del(id){const r=rows.find(x=>x.id==id);
  if(!confirm('Delete '+(r.legal_name||'this link')+' and all its uploaded files? This cannot be undone.'))return;
  try{await wipe([r.token])}catch(x){return alert('Could not delete the files: '+x.message)}
- const{error}=await sb.from('customers').delete().eq('id',id);if(error)return alert(error.message);load()}
+ const{error}=await sb.from('customers').delete().eq('id',id);if(error)return alert(error.message);sel=null;load()}
 async function clearAll(){
  if(!confirm('This permanently deletes ALL customers and ALL uploaded files.\n\nDownload any ZIPs you need first. Continue?'))return;
  if((prompt('Type DELETE ALL to confirm')||'').trim()!=='DELETE ALL')return;
  try{await wipe()}catch(x){return alert('Could not delete the files: '+x.message)}
  const{error}=await sb.from('customers').delete().not('id','is',null);if(error)return alert(error.message);
- alert('All data has been cleared.');load()}
+ sel=null;alert('All data has been cleared.');load()}
 function cp(t){navigator.clipboard.writeText(t).then(()=>alert('Link copied:\n'+t))}
 async function view(p){const{data}=await sb.storage.from('docs').createSignedUrl(p,120);data&&window.open(data.signedUrl,'_blank')}
 async function act(id,s){const r=rows.find(x=>x.id==id);let cid=r.customer_id,note=null;

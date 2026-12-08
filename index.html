@@ -30,7 +30,7 @@ async function init(){
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
  const S=inv.status;
  if(S=='submitted')return app.innerHTML='<h1>Under review</h1><p class="s">Thank you. We received your details and are checking them. We will email you.</p>';
- if(S=='accepted')return app.innerHTML=`<h1>Account accepted</h1><p class="s">Your Customer ID is <b>${esc(inv.customer_id)}</b>.</p>`;
+ if(S=='accepted')return app.innerHTML=`<h1>Registration complete</h1><p class="s">You are registered with TRUE LINK.<br>Customer name: <b>${esc(inv.legal_name)}</b><br>Customer ID: <b>${esc(inv.customer_id)}</b></p>`;
  if(S=='rejected')return app.innerHTML=`<h1>Registration not accepted</h1><p class="s">${esc(inv.admin_note)}</p>`;
  if(S=='info_needed'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
@@ -99,18 +99,19 @@ async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){a
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
  keep();apply(k,g);const full=k=='vat'?g.no:g.no&&g.exp&&g.nm;
- D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. You can also type the details below.':'We could not read all details from this file. Please attach a clearer copy or the PDF, or type the details below.');
+ D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. The expiry date must be read from the document.':'We could not read this document clearly. Please attach a clearer copy or the PDF. The expiry date must be read from the document.');
  if(step==1)render()}
 function printDecl(){const w=window.open('','_blank');if(!w)return alert('Please allow pop-ups to download the declaration.');
  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Declaration</title><style>@page{size:A4;margin:14mm}body{font:12px/1.55 system-ui,sans-serif}.g{display:grid;grid-template-columns:1fr 1fr;gap:18px}.a{direction:rtl;text-align:right}.s{display:flex;gap:24px;margin-top:26px}.s div{flex:1;border-top:1px solid #000;padding-top:6px;min-height:90px}h2{margin:0 0 8px}</style></head><body><h2>Declaration / إقرار</h2><p>Customer: <b>${esc(D.nm)}</b> &middot; Owner: <b>${esc(D.ow)}</b> &middot; Emirates ID: ${esc(D.eid_no)}</p><div class="g"><div>${en()}</div><div class="a">${ar()}</div></div><div class="s"><div>Signature / التوقيع</div>${inv.tl_none?'':'<div>Company stamp / ختم الشركة</div>'}<div>Date / التاريخ</div></div><script>setTimeout(function(){print()},400)<\/script></body></html>`);w.document.close()}
 function pickX(el){keep();for(const f of el.files)if(f.size<=10485760&&D.extra.length<5)D.extra.push(f);render()}
 const fn=k=>D.files[k]?esc(D.files[k].name):D.have[k]?'(already uploaded)':'';
 function chk(){const t=today();let bad=0;
- [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const x=el.value&&el.value<t;w.textContent=x?`Warning: this ${n} expired on ${el.value}. Upload a valid document to continue.`:'';if(x)bad=1});
+ [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const v=el.dataset.v,x=v&&v<t;w.textContent=x?`Warning: this ${n} expired on ${v}. Upload a valid document to continue.`:'';if(x)bad=1});
  const b=$('nx');if(b)b.disabled=!!bad}
 const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]||D.have[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):D.have[k]?'Already uploaded. Click to replace':'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small style="${D.note[k][0]=='⚠'?'color:var(--err)':''}">${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
-const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>${t=='date'?`<small class="err" id="w_${id}"></small>`:''}`;
-function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
+const dmy=v=>v?v.split('-').reverse().join('/'):'';
+const inp=(id,l,t='text')=>t=='date'?`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
+function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
  if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Attach your files first. Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
@@ -134,11 +135,11 @@ function render(){const nl=inv.tl_none;
  <span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>
  ${D.vat?`<span>VAT TRN</span><b>${esc(D.trn)}</b>`:''}<span>Files</span><b>${nl?'':fn('tl')+'<br>'}${fn('eid')}${D.vat?'<br>'+fn('vat'):''}${D.extra.length?'<br>+ '+D.extra.length+' additional':''}${D.files.sig?'<br>'+esc(D.files.sig.name)+' (signed declaration)':''}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div>
  <label>Declaration</label><div class="decl" tabindex="0"><div>${en()}</div><div>${ar()}</div></div>
- <p class="tip" style="margin:12px 0"><b>Recommended:</b> download the declaration, ${nl?'sign it':'have the company owner sign it and stamp it with the company stamp'}, and upload it here. A signature made with UAE PASS is also accepted. Otherwise you can accept online by ticking below.</p>
+ <p class="tip" style="margin:12px 0"><b>Required:</b> download the declaration, ${nl?'sign it':'have the company owner sign it and stamp it with the company stamp'}, and upload it here. A signature made with UAE PASS is also accepted.</p>
  <button class="o" onclick="printDecl()">Download declaration (PDF)</button>
- ${up('f5','Signed declaration (optional)','sig')}
- <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" ${D.ag?'checked':''} onchange="D.ag=this.checked;$('sub').disabled=!this.checked"> I have read and accept this declaration and confirm I am legally authorised to sign for the company.</label>
- <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" ${D.ag?'':'disabled'} onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
+ ${up('f5','Signed declaration (required)','sig')}${D.files.sig?'':'<small style="color:var(--err)">Required to submit.</small>'}
+ <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" ${D.ag?'checked':''} onchange="D.ag=this.checked;$('sub').disabled=!(D.ag&&D.files.sig)"> I have read this declaration and confirm the attached copy is signed ${nl?'by me':'by the company owner and stamped with the company stamp'}.</label>
+ <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" ${D.ag&&D.files.sig?'':'disabled'} onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
 function en(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`,co=CFG.company;return `${inv.tl_none?`<p>I, ${o}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of me shall be my sole responsibility.</p>`:`<p>I, ${o}, owner of ${n}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of ${n} shall be the responsibility of ${n} and of me personally as its owner.</p>`}
 <p>I acknowledge that all such credit amounts are clear and undisputed, and I undertake to pay them in full upon request from True Link, without any delay, objection, or excuse.</p>
 <p>I understand that if I fail, neglect, or refuse to make the required payment, or discontinue payment during the ongoing works, such act shall be considered a violation and breach of trust. In such case, True Link shall have the full right to proceed legally against me, whether through civil or criminal proceedings, and to take all necessary legal actions, including precautionary seizure of my assets, filing a travel ban request, and any other measures permissible under UAE law.</p>
@@ -150,12 +151,12 @@ function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `${in
 function go(n){keep();const e=$('e');
  if(n>step){let m='';
   if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner name.';
-   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
-   else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
+   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload a clear copy of the trade licence. Its number and expiry date are read from it.';
+   else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload a clear copy of the Emirates ID. Its number and expiry date are read from it.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.'}
   if(m){e.textContent=m;return}}
  step=n;render()}
-async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitting…';
+async function submit(){if(!D.files.sig)return $('e').textContent='Upload the signed declaration to continue.';const b=$('sub');b.disabled=true;b.textContent='Submitting…';
  try{const p={},u1=async(f,k)=>{const path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;const{error}=await sb.storage.from('docs').upload(path,f);if(error)throw error;return path};
  for(const k of['tl','eid','vat','sig'])if(D.files[k]&&(k!='tl'||!inv.tl_none)&&(k!='vat'||D.vat))p[k]=await u1(D.files[k],k);
  const ex=[];for(const f of D.extra)ex.push(await u1(f,'extra'));
