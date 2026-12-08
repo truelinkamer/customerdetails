@@ -56,8 +56,9 @@ async function act(id,s){const r=rows.find(x=>x.id==id);let cid=r.customer_id,no
  if(s=='info_needed'){note=(prompt('What more is needed? (sent to the customer):')||'').trim();if(!note)return}
  const{error}=await sb.from('customers').update({status:s,customer_id:cid,admin_note:note,status_at:new Date().toISOString()}).eq('id',id);
  if(error)return alert(error.message);await load();await mail(id)}
-async function mail(id){const r=rows.find(x=>x.id==id),{data,error}=await sb.functions.invoke('notify',{body:{id,link:base()+'?t='+r.token}});
- const m=(data&&data.error)||(error&&error.message);alert(m?'Saved, but the email was not sent: '+m:'Email sent to '+r.email)}
+async function mail(id){const r=rows.find(x=>x.id==id),{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,link:base()+'?t='+r.token}});let m=data&&data.error;
+ if(error){m=error.name=='FunctionsFetchError'?'Cannot reach the "'+(CFG.mail||'notify')+'" function. Check its name in config.js matches Supabase and that Verify JWT is switched off.':error.name=='FunctionsHttpError'?((await error.context.json().catch(()=>null))||{}).error||error.message:error.message}
+ alert(m?'Saved, but the email was not sent: '+m:'Email sent to '+r.email)}
 function declHTML(r){const n=esc(r.legal_name),o=esc(r.owner_name),co=esc(CFG.company),ind=r.tl_none,
  d=new Date(r.agreed_at).toLocaleString('en-GB',{timeZone:'Asia/Dubai',dateStyle:'long',timeStyle:'short'});
  const en=`<p>${ind?`I, <b>${o}</b>, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of me shall be my sole responsibility.`:`I, <b>${o}</b>, owner of <b>${n}</b>, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of <b>${n}</b> shall be the responsibility of <b>${n}</b> and of me personally as its owner.`}</p>
