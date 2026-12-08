@@ -29,7 +29,7 @@ async function load(){const{data,error}=await sb.from('customers').select('*').o
 function draw(){const q=Q.toLowerCase(),
  f=rows.filter(r=>[r.legal_name,r.owner_name,r.customer_id,r.tl_no,r.eid_no,r.trn,r.mobile,r.email].join(' ').toLowerCase().includes(q)),
  soon=rows.filter(r=>r.status=='accepted'&&[r.tl_expiry,r.eid_expiry].some(d=>d&&(new Date(d)-new Date())/864e5<=60)).length,todo=rows.filter(r=>r.status=='submitted').length;
- app.innerHTML=`<div class="f" style="justify-content:space-between"><h1>Customers</h1><button class="o" onclick="sb.auth.signOut().then(login)">Sign out</button></div>
+ app.innerHTML=`<div class="f" style="justify-content:space-between"><h1>Customers</h1><div class="f"><button class="o" style="color:var(--bad);border-color:var(--bad)" onclick="clearAll()">Clear all data</button><button class="o" onclick="sb.auth.signOut().then(login)">Sign out</button></div></div>
  <div class="card"><div class="f" style="align-items:flex-start;gap:28px">
  <div style="flex:1;min-width:300px"><h2>Existing customer</h2><p class="m" style="margin:4px 0 10px">You already have a customer ID. The link is emailed to the customer.</p>
   <div class="f"><input id="xid" placeholder="Customer ID *" size="14"><input id="xnm" placeholder="Name (optional)" size="20"><input id="xem" type="email" placeholder="Customer email *" size="24"><label class="f"><input type="checkbox" id="xnl"> No trade licence</label><button onclick="add('existing')">Create and email link</button></div></div>
@@ -42,7 +42,7 @@ function draw(){const q=Q.toLowerCase(),
  <td>${r.tl_none?'<span class="m">No trade licence</span>':esc(r.tl_no)+'<br>'+badge(r.tl_expiry)}${sub?'':`<br><label class="m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> No trade licence</label>`}</td>
  <td>${esc(r.eid_no)}<br>${badge(r.eid_expiry)}</td><td>${esc(r.trn)||'<span class="m">—</span>'}</td><td>${esc(r.mobile)}<br>${esc(r.email)}</td>
  <td><span class="b ${s[0]}">${s[1]}</span>${r.admin_note?`<br><span class="m">${esc(r.admin_note)}</span>`:''}${sub?`<br><span class="m">${new Date(r.status_at||r.agreed_at).toLocaleString('en-GB')}</span>`:''}
-  ${['new','info_needed'].includes(r.status)?`<br><a href="#" onclick="cp('${base()}?t=${r.token}');return false">Copy link</a>`:''}${r.status=='new'?` · <a href="#" class="bad" onclick="del('${r.id}');return false">Delete</a>`:''}${['new','accepted','rejected','info_needed'].includes(r.status)?` · <a href="#" onclick="mail('${r.id}');return false">Resend email</a>`:''}</td>
+  ${['new','info_needed'].includes(r.status)?`<br><a href="#" onclick="cp('${base()}?t=${r.token}');return false">Copy link</a>`:''}<br><a href="#" class="bad" onclick="del('${r.id}');return false">Delete</a>${['new','accepted','rejected','info_needed'].includes(r.status)?` · <a href="#" onclick="mail('${r.id}');return false">Resend email</a>`:''}</td>
  <td>${sub?`${r.tl_path?`<a href="#" onclick="view('${r.tl_path}');return false">Licence</a> · `:''}<a href="#" onclick="view('${r.eid_path}');return false">Emirates ID</a>${r.vat_path?` · <a href="#" onclick="view('${r.vat_path}');return false">VAT</a>`:''}${x.map((p,i)=>` · <a href="#" onclick="view('${p}');return false">Extra ${i+1}</a>`).join('')}
   ${r.sig_path?` · <a href="#" onclick="view('${r.sig_path}');return false">Signed copy</a>`:''}<br><span class="m">${r.sign_method=='signed_copy'?'Signed copy uploaded':'Accepted by tick only'}</span><br><a href="#" onclick="decl('${r.id}');return false">Declaration record</a> · <a href="#" onclick="zip('${r.id}');return false">Download ZIP</a><br>
   <button class="s g" onclick="act('${r.id}','accepted')">Accept</button><button class="s i" onclick="act('${r.id}','info_needed')">More info</button><button class="s r" onclick="act('${r.id}','rejected')">Reject</button>`:''}</td></tr>`}).join('')}</table></div></div>`}
@@ -55,7 +55,20 @@ async function add(kind){const x=kind=='existing',g=i=>document.getElementById(i
  if(error)return alert(error.message);await load();navigator.clipboard.writeText(base()+'?t='+data.token).catch(()=>{});mail(data.id)}
 async function setId(id,v){await sb.from('customers').update({customer_id:v.trim().toUpperCase()||null}).eq('id',id);await load()}
 async function setNone(id,v){await sb.from('customers').update({tl_none:v}).eq('id',id);await load()}
-async function del(id){if(confirm('Delete this link?')){await sb.from('customers').delete().eq('id',id);load()}}
+async function wipe(tokens){const s=sb.storage.from('docs');let dirs=tokens;
+ if(!dirs){const{data,error}=await s.list('',{limit:1000});if(error)throw error;dirs=(data||[]).map(x=>x.name)}
+ for(const d of dirs){const{data,error}=await s.list(d,{limit:1000});if(error)throw error;
+  if(data&&data.length){const r=await s.remove(data.map(f=>d+'/'+f.name));if(r.error)throw r.error}}}
+async function del(id){const r=rows.find(x=>x.id==id);
+ if(!confirm('Delete '+(r.legal_name||'this link')+' and all its uploaded files? This cannot be undone.'))return;
+ try{await wipe([r.token])}catch(x){return alert('Could not delete the files: '+x.message)}
+ const{error}=await sb.from('customers').delete().eq('id',id);if(error)return alert(error.message);load()}
+async function clearAll(){
+ if(!confirm('This permanently deletes ALL customers and ALL uploaded files.\n\nDownload any ZIPs you need first. Continue?'))return;
+ if((prompt('Type DELETE ALL to confirm')||'').trim()!=='DELETE ALL')return;
+ try{await wipe()}catch(x){return alert('Could not delete the files: '+x.message)}
+ const{error}=await sb.from('customers').delete().not('id','is',null);if(error)return alert(error.message);
+ alert('All data has been cleared.');load()}
 function cp(t){navigator.clipboard.writeText(t).then(()=>alert('Link copied:\n'+t))}
 async function view(p){const{data}=await sb.storage.from('docs').createSignedUrl(p,120);data&&window.open(data.signedUrl,'_blank')}
 async function act(id,s){const r=rows.find(x=>x.id==id);let cid=r.customer_id,note=null;
