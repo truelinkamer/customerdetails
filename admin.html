@@ -3,47 +3,82 @@
 :root{--bg:#eef3f8;--card:#fff;--ink:#101828;--mut:#667085;--pri:#0b63a8;--line:#d5dfea;--ok:#067647;--warn:#b54708;--bad:#b42318}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1a26;--card:#16222f;--ink:#e8eef5;--mut:#9fb0c2;--pri:#5eb0f0;--line:#2b3d50;--ok:#6ce9a6;--warn:#fec84b;--bad:#ff8a80}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;padding:20px}
-.w{max-width:1150px;margin:auto}.card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px}
+.w{max-width:1300px;margin:auto}.card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px}
 h1{margin:0 0 12px;font-size:24px}h2{margin:0;font-size:16px}
 input{padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}input[type=checkbox]{padding:0}
 button{padding:9px 16px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;cursor:pointer}button.o{background:none;color:var(--pri)}
-.f{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:900px}
+button.s{padding:4px 10px;font-size:12px;margin:2px 2px 0 0}button.g{background:var(--ok);border-color:var(--ok)}button.r{background:var(--bad);border-color:var(--bad)}button.i{background:var(--warn);border-color:var(--warn)}
+.f{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:1100px}
 th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500}
 .b{padding:2px 8px;border-radius:99px;font-size:12px;border:1px solid currentColor;white-space:nowrap}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.pri{color:var(--pri)}.m{color:var(--mut)}
 a{color:var(--pri)}:focus-visible{outline:2px solid var(--pri)}
 </style></head><body><div class="w" id="app"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="config.js"></script>
 <script>
 const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');let rows=[],Q='';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ST={new:['warn','Waiting for customer'],submitted:['pri','Needs review'],info_needed:['warn','More info requested'],accepted:['ok','Accepted'],rejected:['bad','Rejected']};
+const st=r=>ST[r.status]||ST.new,base=()=>location.href.replace(/admin\.html.*/,'index.html');
 function badge(d){if(!d)return'<span class="m">—</span>';const n=Math.ceil((new Date(d)-new Date())/864e5);
  const c=n<0?'bad':n<=60?'warn':'ok',t=n<0?`Expired ${-n}d ago`:n<=60?`${n} days left`:'Valid';return `${d}<br><span class="b ${c}">${t}</span>`}
-const st=r=>!r.submitted_at?['warn','Waiting for customer']:r.customer_id?['ok','Verified']:['pri','Needs verification'];
 async function boot(){const{data:{session}}=await sb.auth.getSession();session?load():login()}
 function login(m=''){app.innerHTML=`<div class="card" style="max-width:360px;margin:60px auto"><h1>Admin sign in</h1><div class="f" style="flex-direction:column;align-items:stretch"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button onclick="signin()">Sign in</button><span class="bad">${m}</span></div></div>`}
 async function signin(){const{error}=await sb.auth.signInWithPassword({email:em.value,password:pw.value});error?login('Wrong email or password'):load()}
 async function load(){const{data,error}=await sb.from('customers').select('*').order('created_at',{ascending:false});if(error)return login(error.message);rows=data;draw()}
-function draw(){const q=Q.toLowerCase(),l=location.href.replace(/admin\.html.*/,'index.html'),
- f=rows.filter(r=>[r.legal_name,r.owner_name,r.customer_id,r.tl_no,r.eid_no,r.mobile,r.email].join(' ').toLowerCase().includes(q)),
- soon=rows.filter(r=>[r.tl_expiry,r.eid_expiry].some(d=>d&&(new Date(d)-new Date())/864e5<=60)).length,
- todo=rows.filter(r=>r.submitted_at&&!r.customer_id).length;
+function draw(){const q=Q.toLowerCase(),
+ f=rows.filter(r=>[r.legal_name,r.owner_name,r.customer_id,r.tl_no,r.eid_no,r.trn,r.mobile,r.email].join(' ').toLowerCase().includes(q)),
+ soon=rows.filter(r=>r.status=='accepted'&&[r.tl_expiry,r.eid_expiry].some(d=>d&&(new Date(d)-new Date())/864e5<=60)).length,todo=rows.filter(r=>r.status=='submitted').length;
  app.innerHTML=`<div class="f" style="justify-content:space-between"><h1>Customers</h1><button class="o" onclick="sb.auth.signOut().then(login)">Sign out</button></div>
  <div class="card"><h2>New customer link</h2><div class="f" style="margin-top:10px"><label class="f"><input type="checkbox" id="nl"> Customer has no trade licence</label><button onclick="add()">Create link</button></div>
- <p class="m" style="margin:8px 0 0">The customer fills in all details. You verify them, then enter the customer ID.</p></div>
- <div class="card"><div class="f" style="justify-content:space-between"><h2>${rows.length} customers · <span class="${todo?'pri':'ok'}">${todo} to verify</span> · <span class="${soon?'warn':'ok'}">${soon} expiring or expired</span></h2><input placeholder="Search" oninput="Q=this.value;draw()" value="${esc(Q)}"></div>
- <div class="tw"><table><tr><th>Customer ID</th><th>Name / Owner</th><th>Trade licence</th><th>Emirates ID</th><th>Contact</th><th>Status</th><th>Files</th></tr>
- ${f.map(r=>{const s=st(r);return `<tr><td><input size="10" value="${esc(r.customer_id)}" placeholder="Set ID" onchange="setId('${r.id}',this.value)"></td>
+ <p class="m" style="margin:8px 0 0">The customer fills in all details. You review them, then accept, reject or ask for more.</p></div>
+ <div class="card"><div class="f" style="justify-content:space-between"><h2>${rows.length} customers · <span class="${todo?'pri':'ok'}">${todo} to review</span> · <span class="${soon?'warn':'ok'}">${soon} expiring or expired</span></h2><input placeholder="Search" oninput="Q=this.value;draw()" value="${esc(Q)}"></div>
+ <div class="tw"><table><tr><th>Customer ID</th><th>Name / Owner</th><th>Trade licence</th><th>Emirates ID</th><th>VAT TRN</th><th>Contact</th><th>Status</th><th>Review</th></tr>
+ ${f.map(r=>{const s=st(r),sub=!!r.submitted_at,x=r.extra_paths||[];return `<tr><td><input size="10" value="${esc(r.customer_id)}" placeholder="Set ID" onchange="setId('${r.id}',this.value)"></td>
  <td>${esc(r.legal_name)||'<span class="m">Not filled yet</span>'}${r.owner_name&&r.owner_name!==r.legal_name?`<br><span class="m">${esc(r.owner_name)}</span>`:''}</td>
- <td>${r.tl_none?'<span class="m">No trade licence</span>':esc(r.tl_no)+'<br>'+badge(r.tl_expiry)}${r.submitted_at?'':`<br><label class="m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> No trade licence</label>`}</td>
- <td>${esc(r.eid_no)}<br>${badge(r.eid_expiry)}</td><td>${esc(r.mobile)}<br>${esc(r.email)}</td>
- <td><span class="b ${s[0]}">${s[1]}</span>${r.submitted_at?`<br><span class="m">${new Date(r.agreed_at).toLocaleString('en-GB')}</span>`:`<br><a href="#" onclick="cp('${l}?t=${r.token}');return false">Copy link</a> · <a href="#" class="bad" onclick="del('${r.id}');return false">Delete</a>`}</td>
- <td>${r.eid_path?`${r.tl_path?`<a href="#" onclick="view('${r.tl_path}');return false">Licence</a> · `:''}<a href="#" onclick="view('${r.eid_path}');return false">Emirates ID</a>`:''}</td></tr>`}).join('')}</table></div></div>`}
+ <td>${r.tl_none?'<span class="m">No trade licence</span>':esc(r.tl_no)+'<br>'+badge(r.tl_expiry)}${sub?'':`<br><label class="m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> No trade licence</label>`}</td>
+ <td>${esc(r.eid_no)}<br>${badge(r.eid_expiry)}</td><td>${esc(r.trn)||'<span class="m">—</span>'}</td><td>${esc(r.mobile)}<br>${esc(r.email)}</td>
+ <td><span class="b ${s[0]}">${s[1]}</span>${r.admin_note?`<br><span class="m">${esc(r.admin_note)}</span>`:''}${sub?`<br><span class="m">${new Date(r.status_at||r.agreed_at).toLocaleString('en-GB')}</span>`:''}
+  ${['new','info_needed'].includes(r.status)?`<br><a href="#" onclick="cp('${base()}?t=${r.token}');return false">Copy link</a>`:''}${r.status=='new'?` · <a href="#" class="bad" onclick="del('${r.id}');return false">Delete</a>`:''}${['accepted','rejected','info_needed'].includes(r.status)?` · <a href="#" onclick="mail('${r.id}');return false">Resend email</a>`:''}</td>
+ <td>${sub?`${r.tl_path?`<a href="#" onclick="view('${r.tl_path}');return false">Licence</a> · `:''}<a href="#" onclick="view('${r.eid_path}');return false">Emirates ID</a>${r.vat_path?` · <a href="#" onclick="view('${r.vat_path}');return false">VAT</a>`:''}${x.map((p,i)=>` · <a href="#" onclick="view('${p}');return false">Extra ${i+1}</a>`).join('')}
+  <br><a href="#" onclick="decl('${r.id}');return false">Signed declaration</a> · <a href="#" onclick="zip('${r.id}');return false">Download ZIP</a><br>
+  <button class="s g" onclick="act('${r.id}','accepted')">Accept</button><button class="s i" onclick="act('${r.id}','info_needed')">More info</button><button class="s r" onclick="act('${r.id}','rejected')">Reject</button>`:''}</td></tr>`}).join('')}</table></div></div>`}
 async function add(){const{data,error}=await sb.from('customers').insert({tl_none:document.getElementById('nl').checked}).select().single();
- if(error)return alert(error.message);await load();cp(location.href.replace(/admin\.html.*/,'index.html')+'?t='+data.token)}
-async function setId(id,v){await sb.from('customers').update({customer_id:v.trim()||null}).eq('id',id);await load()}
+ if(error)return alert(error.message);await load();cp(base()+'?t='+data.token)}
+async function setId(id,v){await sb.from('customers').update({customer_id:v.trim().toUpperCase()||null}).eq('id',id);await load()}
 async function setNone(id,v){await sb.from('customers').update({tl_none:v}).eq('id',id);await load()}
 async function del(id){if(confirm('Delete this link?')){await sb.from('customers').delete().eq('id',id);load()}}
 function cp(t){navigator.clipboard.writeText(t).then(()=>alert('Link copied:\n'+t))}
 async function view(p){const{data}=await sb.storage.from('docs').createSignedUrl(p,120);data&&window.open(data.signedUrl,'_blank')}
+async function act(id,s){const r=rows.find(x=>x.id==id);let cid=r.customer_id,note=null;
+ if(s=='accepted'){cid=cid||(prompt('Enter the customer ID for '+r.legal_name)||'').trim().toUpperCase();if(!cid)return}
+ if(s=='rejected'){note=(prompt('Reason for rejection (sent to the customer):')||'').trim();if(!note)return}
+ if(s=='info_needed'){note=(prompt('What more is needed? (sent to the customer):')||'').trim();if(!note)return}
+ const{error}=await sb.from('customers').update({status:s,customer_id:cid,admin_note:note,status_at:new Date().toISOString()}).eq('id',id);
+ if(error)return alert(error.message);await load();await mail(id)}
+async function mail(id){const r=rows.find(x=>x.id==id),{data,error}=await sb.functions.invoke('notify',{body:{id,link:base()+'?t='+r.token}});
+ const m=(data&&data.error)||(error&&error.message);alert(m?'Saved, but the email was not sent: '+m:'Email sent to '+r.email)}
+function declHTML(r){const n=esc(r.legal_name),o=esc(r.owner_name),co=esc(CFG.company),ind=r.tl_none,
+ d=new Date(r.agreed_at).toLocaleString('en-GB',{timeZone:'Asia/Dubai',dateStyle:'long',timeStyle:'short'});
+ const en=`<p>${ind?`I, <b>${o}</b>, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of me shall be my sole responsibility.`:`I, <b>${o}</b>, owner of <b>${n}</b>, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of <b>${n}</b> shall be the responsibility of <b>${n}</b> and of me personally as its owner.`}</p>
+<p>I acknowledge that all such credit amounts are clear and undisputed, and I undertake to pay them in full upon request from True Link, without any delay, objection, or excuse.</p>
+<p>I understand that if I fail, neglect, or refuse to make the required payment, or discontinue payment during the ongoing works, such act shall be considered a violation and breach of trust. In such case, True Link shall have the full right to proceed legally against me, whether through civil or criminal proceedings, and to take all necessary legal actions, including precautionary seizure of my assets, filing a travel ban request, and any other measures permissible under UAE law.</p>
+<p>I acknowledge that this declaration is made voluntarily and with full legal awareness of its implications. I undertake not to challenge or dispute its validity at any time in the future, and I remain fully bound by its terms.</p>`,
+ ar=`<p>${ind?`أقرّ أنا <b>${o}</b>، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${co}</b> لي أو نيابة عني تكون على مسؤوليتي الشخصية.`:`أقرّ أنا <b>${o}</b>، مالك <b>${n}</b>، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${co}</b> للمنشأة المذكورة أو نيابة عنها تكون على مسؤولية <b>${n}</b> وعلى مسؤوليتي الشخصية بصفتي المالك.`}</p>
+<p>وأقرّ بأن جميع هذه المبالغ المستحقة واضحة وغير قابلة للنزاع، وأتعهد بسدادها كاملة فور طلبها من الشركة دون أي تأخير أو اعتراض أو عذر.</p>
+<p>وأفهم وأقرّ بأنه في حال امتناعي أو إهمالي أو رفضي سداد المبلغ المطلوب، أو توقفت عن السداد أثناء سير الأعمال، فإن ذلك يُعتبر مخالفة وإخلالاً بالأمانة، ويحق للشركة اتخاذ جميع الإجراءات القانونية ضدي، سواء المدنية أو الجزائية، بما في ذلك الحجز التحفظي على أموالي، وطلب منع السفر، وأي إجراءات أخرى يجيزها القانون في دولة الإمارات العربية المتحدة.</p>
+<p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p>`;
+ return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Declaration ${esc(r.customer_id||r.legal_name)}</title><style>body{font:14px/1.6 system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px}.g{display:grid;grid-template-columns:1fr 1fr;gap:28px;border:1px solid #ccc;padding:16px;border-radius:8px}.a{direction:rtl;text-align:right}td{padding:2px 14px 2px 0}@media print{button{display:none}}</style></head><body>
+<button onclick="print()">Print / Save as PDF</button><h2>Signed declaration</h2>
+<table><tr><td>Customer ID</td><td><b>${esc(r.customer_id||'—')}</b></td></tr><tr><td>Name</td><td><b>${n}</b></td></tr><tr><td>Owner</td><td>${o}</td></tr><tr><td>Trade licence no.</td><td>${esc(r.tl_no||'—')}</td></tr><tr><td>Emirates ID no.</td><td>${esc(r.eid_no)}</td></tr><tr><td>Mobile / Email</td><td>${esc(r.mobile)} / ${esc(r.email)}</td></tr></table><br>
+<div class="g"><div>${en}</div><div class="a">${ar}</div></div>
+<p><b>Signed electronically</b> by ${o} on <b>${d}</b> (Dubai time) by accepting this declaration online through the customer link.</p></body></html>`}
+function decl(id){const r=rows.find(x=>x.id==id),w=window.open('','_blank');w.document.write(declHTML(r));w.document.close()}
+async function zip(id){const r=rows.find(x=>x.id==id);if(!r.customer_id)return alert('Enter the customer ID first. The folder is named with it.');
+ const name=r.customer_id.replace(/[\\\/:*?"<>|]/g,'_'),Z=new JSZip(),F=Z.folder(name),ext=p=>(p.match(/\.[A-Za-z0-9]+$/)||[''])[0];
+ const items=[[r.tl_path,'TRADE-LICENCE'],[r.eid_path,'EMIRATES-ID'],[r.vat_path,'VAT-CERTIFICATE'],...(r.extra_paths||[]).map((p,i)=>[p,'ADDITIONAL-'+(i+1)])].filter(x=>x[0]);
+ for(const[p,n]of items){const{data,error}=await sb.storage.from('docs').download(p);if(error)return alert('Download failed: '+error.message);F.file(n+ext(p),data)}
+ F.file('SIGNED-DECLARATION.html',declHTML(r));
+ const b=await Z.generateAsync({type:'blob'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 boot();
 </script></body></html>

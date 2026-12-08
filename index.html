@@ -21,14 +21,18 @@ button.o{background:none;color:var(--pri)}button:disabled{opacity:.4;cursor:not-
 <script src="config.js"></script>
 <script>
 const sb=supabase.createClient(CFG.url,CFG.key),$=id=>document.getElementById(id),T=new URLSearchParams(location.search).get('t');
-const app=$('app'),D={files:{},note:{}},RAW={},DBG=new URLSearchParams(location.search).has('debug');let inv,step=1;
+const app=$('app'),D={files:{},note:{},have:{},extra:[]},RAW={},DBG=new URLSearchParams(location.search).has('debug');let inv,step=1;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
 async function init(){
  if(!T)return app.innerHTML='<h1>Invalid link</h1><p class="s">Please use the link we sent you.</p>';
  const{data}=await sb.rpc('get_invite',{t:T});inv=data&&data[0];
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
- if(inv.submitted)return app.innerHTML='<h1>Already submitted</h1><p class="s">Thank you, we have your details.</p>';
+ const S=inv.status;
+ if(S=='submitted')return app.innerHTML='<h1>Under review</h1><p class="s">Thank you. We received your details and are checking them. We will email you.</p>';
+ if(S=='accepted')return app.innerHTML=`<h1>Account accepted</h1><p class="s">Your Customer ID is <b>${esc(inv.customer_id)}</b>.</p>`;
+ if(S=='rejected')return app.innerHTML=`<h1>Registration not accepted</h1><p class="s">${esc(inv.admin_note)}</p>`;
+ if(S=='info_needed'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  render()}
 /* ---- read details from uploaded documents ---- */
 const load=s=>new Promise((r,j)=>{const e=document.createElement('script');e.src=s;e.onload=r;e.onerror=j;document.head.appendChild(e)});
@@ -61,6 +65,7 @@ function expiry(t){
 const LBL=/^(?:licen|legal|issue|expir|regist|address|activity|nationality|date|trade|company|business|firm|name|no\b|number)/i;
 const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').trim();
 function parse(k,t){const g={};
+ if(k=='vat'){const m=/(?:TRN|tax\s*registration\s*(?:number|no\.?))[^0-9]{0,40}((?:\d\s?){15})/i.exec(t)||/\b(1\s?0\s?0(?:\s?\d){12})\b/.exec(t);if(m)g.no=m[1].replace(/\D/g,'');return g}
  if(k=='eid'){
   const m=/784\D{0,3}(\d{4})\D{0,3}(\d{7})\D{0,3}(\d)/.exec(t);if(m)g.no=`784-${m[1]}-${m[2]}-${m[3]}`;
   const n=/\bname\b[\s:.\-]*([A-Za-z][^\n]{2,70})/i.exec(t);if(n){const v=clean(n[1]);if(v.length>2)g.nm=v}}
@@ -74,7 +79,7 @@ function parse(k,t){const g={};
  if(!e&&k=='eid'){const z=/(\d{6})\s?\d\s?[MF<]\s?(\d{2})(\d{2})(\d{2})\s?\d\s?[A-Z]{3}/.exec(t);if(z&&+z[3]>0&&+z[3]<13&&+z[4]>0&&+z[4]<32)e=`20${z[2]}-${z[3]}-${z[4]}`}
  if(e)g.exp=e;return g}
 async function extract(f,k){const got={};
- const add=t=>{RAW[k]=(RAW[k]||'')+'\n----\n'+t;const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>got.no&&got.exp&&got.nm;
+ const add=t=>{RAW[k]=(RAW[k]||'')+'\n----\n'+t;const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>k=='vat'?got.no:got.no&&got.exp&&got.nm;
  if(f.type!=='application/pdf'){await deep(await prep(f),add,done);return got}
  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -87,26 +92,31 @@ async function extract(f,k){const got={};
 function layerText(items){const Ls=[];
  for(const it of items){if(!it.str)continue;const y=it.transform[5];let l=Ls.find(q=>Math.abs(q.y-y)<=3);if(!l){l={y,p:[]};Ls.push(l)}l.p.push({x:it.transform[4],w:it.width||0,s:it.str})}
  return Ls.sort((a,b)=>b.y-a.y).map(l=>{l.p.sort((a,b)=>a.x-b.x);let s='',e=null;for(const q of l.p){s+=(e!==null&&q.x-e>1.5?' ':'')+q.s;e=q.x+q.w}return s}).join('\n')}
-function apply(k,g){const m=k=='eid'?{nm:'ow',no:'eid_no',exp:'eid_exp'}:{nm:'nm',no:'tl_no',exp:'tl_exp'};let n=0;for(const x in m)if(g[x]){D[m[x]]=String(g[x]).toUpperCase();n++}if(k=='eid'&&inv.tl_none&&D.ow)D.nm=D.ow;return n}
+function apply(k,g){const m=k=='vat'?{no:'trn'}:k=='eid'?{nm:'ow',no:'eid_no',exp:'eid_exp'}:{nm:'nm',no:'tl_no',exp:'tl_exp'};let n=0;for(const x in m)if(g[x]){D[m[x]]=String(g[x]).toUpperCase();n++}if(k=='eid'&&inv.tl_none&&D.ow)D.nm=D.ow;return n}
 async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){alert('Maximum file size is 10 MB');return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
  keep();const n=apply(k,g);D.note[k]=n?'We filled in what we could read. Please check the details below.':'We could not read details from this file. Please type them in.';
  if(step==1)render()}
+function pickX(el){keep();for(const f of el.files)if(f.size<=10485760&&D.extra.length<5)D.extra.push(f);render()}
+const fn=k=>D.files[k]?esc(D.files[k].name):D.have[k]?'(already uploaded)':'';
 function chk(){const t=today();let bad=0;
  [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const x=el.value&&el.value<t;w.textContent=x?`Warning: this ${n} expired on ${el.value}. Upload a valid document to continue.`:'';if(x)bad=1});
  const b=$('nx');if(b)b.disabled=!!bad}
-const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small>${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
+const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]||D.have[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):D.have[k]?'Already uploaded. Click to replace':'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small>${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
 const inp=(id,l,t='text')=>`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>${t=='date'?`<small class="err" id="w_${id}"></small>`:''}`;
-function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
+function keep(){['nm','ow','tl_no','tl_exp','eid_no','eid_exp','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
  if(step==1)app.innerHTML=`<h1>Upload documents</h1><p class="s">Attach your files first. Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
+ ${inv.status=='info_needed'?`<p class="tip" style="color:var(--err)"><b>More information needed:</b> ${esc(inv.admin_note)}</p>`:''}
  ${nl?'':up('f1','Trade licence copy','tl')}${up('f2','Owner’s Emirates ID copy','eid')}
+ <label style="display:flex;gap:10px;font-weight:400;margin-top:20px"><input type="checkbox" ${D.vat?'checked':''} onchange="keep();D.vat=this.checked;render()"> I have a VAT certificate</label>${D.vat?up('f3','VAT certificate','vat'):''}
+ ${inv.status=='info_needed'?`<label>Additional documents (optional)</label><label class="up" for="f4">${D.extra.length?D.extra.map(f=>esc(f.name)).join(', '):'Click to upload'}<input id="f4" type="file" multiple accept=".jpg,.jpeg,.png,.pdf" onchange="pickX(this)"></label>`:''}
  <p class="tip">Details below are read from your files. Correct anything that looks wrong.</p>
  ${nl?inp('ow','Customer name (as on Emirates ID)'):inp('nm','Company / customer name')+inp('ow','Owner full name')}
  ${nl?'':inp('tl_no','Trade licence number')+inp('tl_exp','Trade licence expiry date','date')}
- ${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}
+ ${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}${D.vat?inp('trn','TRN (Tax Registration Number)'):''}
  <div class="row"><span></span><button id="nx" onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==2)app.innerHTML=`<h1>Contact details</h1><p class="s">We will use these to reach you.</p>
  ${inp('mobile','Mobile number','tel')}${inp('email','Email address','email')}
@@ -115,7 +125,7 @@ function render(){const nl=inv.tl_none;
  <div class="rv"><span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner</span><b>${esc(D.ow)}</b>`}
  ${nl?'':`<span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b>`}
  <span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>
- <span>Files</span><b>${nl?'':esc(D.files.tl.name)+'<br>'}${esc(D.files.eid.name)}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div>
+ ${D.vat?`<span>VAT TRN</span><b>${esc(D.trn)}</b>`:''}<span>Files</span><b>${nl?'':fn('tl')+'<br>'}${fn('eid')}${D.vat?'<br>'+fn('vat'):''}${D.extra.length?'<br>+ '+D.extra.length+' additional':''}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div>
  <label>Declaration</label><div class="decl" tabindex="0"><div>${en()}</div><div>${ar()}</div></div>
  <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" onchange="$('sub').disabled=!this.checked"> I have read and accept this declaration and confirm I am legally authorised to sign for the company.</label>
  <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" disabled onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
@@ -130,17 +140,18 @@ function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `${in
 function go(n){keep();const e=$('e');
  if(n>step){let m='';
   if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner name.';
-   else if(!inv.tl_none&&(!D.files.tl||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
-   else if(!D.files.eid||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.'}
+   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
+   else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.'}
   if(m){e.textContent=m;return}}
  step=n;render()}
 async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitting…';
- try{const p={};for(const k of inv.tl_none?['eid']:['tl','eid']){const f=D.files[k],path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;
-  const{error}=await sb.storage.from('docs').upload(path,f);if(error)throw error;p[k]=path}
- const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid});
+ try{const p={},u1=async(f,k)=>{const path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;const{error}=await sb.storage.from('docs').upload(path,f);if(error)throw error;return path};
+ for(const k of['tl','eid','vat'])if(D.files[k]&&(k!='tl'||!inv.tl_none)&&(k!='vat'||D.vat))p[k]=await u1(D.files[k],k);
+ const ex=[];for(const f of D.extra)ex.push(await u1(f,'extra'));
+ const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_extra:ex});
  if(error)throw error;if(!data)throw{message:'This link was already used.'};
- app.innerHTML='<h1>Thank you</h1><p class="s">Your documents and declaration were received. We will verify them and send you your customer ID.</p>'}
+ app.innerHTML='<h1>Thank you</h1><p class="s">Your documents and declaration were received. We will check them and email you the result.</p>'}
  catch(x){b.disabled=false;b.textContent='Submit';$('e').textContent='Submission failed: '+(x&&x.message||'please try again.')}}
 {const r0=render;render=function(){r0();chk()}}
 init();
