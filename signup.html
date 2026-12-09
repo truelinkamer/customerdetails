@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Register with True Link</title>
+<style>
+:root{--bg:#dfeaf5;--card:#fff;--ink:#101828;--mut:#667085;--pri:#0b63a8;--line:#c9d6e4;--err:#b42318;--ok:#067647}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1a26;--card:#16222f;--ink:#e8eef5;--mut:#9fb0c2;--pri:#5eb0f0;--line:#2b3d50;--err:#ff8a80;--ok:#6ce9a6}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Inter,system-ui,sans-serif;padding:24px 12px}
+.card{max-width:520px;margin:auto;background:var(--card);border-radius:16px;overflow:hidden}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:18px 24px;border-bottom:5px solid var(--pri)}
+.hd img{height:52px;width:auto;background:#fff;border-radius:6px}.hd b{font-size:11px;letter-spacing:1px;text-align:center;text-transform:uppercase}
+.bd{padding:28px 28px 32px}h1{font-size:26px;margin:0 0 6px}p.s{color:var(--mut);margin:0 0 22px}
+label{display:block;font-weight:500;margin:14px 0 6px}input[type=email]{width:100%;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+.ck{display:flex;gap:10px;font-weight:400;color:var(--mut)}button{width:100%;margin-top:22px;padding:14px;border-radius:10px;border:0;background:var(--pri);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}.msg{margin-top:16px}.err{color:var(--err)}.ok{color:var(--ok)}.hp{position:absolute;left:-9999px}
+</style></head><body><div class="card">
+<div class="hd"><img src="assets/logo-amer.png" alt="amer"><b>True Link Government<br>Transaction Center L.L.C</b><img src="assets/logo-truelink.png" alt="True Link"></div>
+<div class="bd" id="bd"><h1>Create your account</h1><p class="s">Enter your email address. We will send you a personal link to complete your registration.</p>
+<label for="em">Email address</label><input id="em" type="email" autocomplete="email" placeholder="name@company.com">
+<input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+<label class="ck"><input type="checkbox" id="nl"> I do not have a trade licence</label>
+<button id="go" onclick="send()">Send me the link</button><div class="msg err" id="m"></div></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script>
+<script>
+const sb=supabase.createClient(CFG.url,CFG.key),$=i=>document.getElementById(i);
+async function send(){const email=$('em').value.trim(),m=$('m');m.textContent='';
+ if(!/^\S+@\S+\.\S+$/.test(email)){m.textContent='Please enter a valid email address.';return}
+ const b=$('go');b.disabled=true;b.textContent='Sending…';
+ const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{signup:true,email,tl_none:$('nl').checked,hp:$('hp').value}});
+ if(error||!data||data.error){b.disabled=false;b.textContent='Send me the link';m.textContent=(data&&data.error)||'Sorry, something went wrong. Please try again.';return}
+ $('bd').innerHTML=`<h1>Check your email</h1><p class="s">If this address can be registered, we have sent your link to <b>${email.replace(/[&<>"]/g,'')}</b>. It can take a minute. Please also check your spam folder.</p>`}
+</script></body></html>

@@ -31,11 +31,11 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
 a{color:var(--pri)}:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
 </style></head><body><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script><script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script><script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script><script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script><script src="config.js"></script>
 <script>
 const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');let rows=[],Q='',sel=null,F='all';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const ST={new:['p-warn','Waiting for customer'],submitted:['p-pri','Needs review'],info_needed:['p-warn','More info requested'],accepted:['p-ok','Accepted'],rejected:['p-bad','Rejected']};
+const ST={new:['p-warn','Waiting for customer'],submitted:['p-pri','Needs review'],info_needed:['p-warn','More info requested'],renewal:['p-warn','Update requested (expiry)'],accepted:['p-ok','Accepted'],rejected:['p-bad','Rejected']};
 const st=r=>ST[r.status]||ST.new,base=()=>location.href.replace(/admin\.html.*/,'index.html');
 function badge(d){if(!d)return'';const n=Math.ceil((new Date(d)-new Date())/864e5),c=n<0?'p-bad':n<=60?'p-warn':'p-ok',x=n<0?`Expired ${-n}d ago`:n<=60?`${n} days left`:'Valid';return `<span class="m">${d}</span> <span class="pill ${c}">${x}</span>`}
 async function boot(){const{data:{session}}=await sb.auth.getSession();session?load():login()}
@@ -43,7 +43,7 @@ function login(m=''){app.innerHTML=`<div class="card" style="max-width:380px;wid
 async function signin(){const{error}=await sb.auth.signInWithPassword({email:em.value,password:pw.value});error?login('Wrong email or password'):load()}
 async function load(){const{data,error}=await sb.from('customers').select('*').order('created_at',{ascending:false});if(error)return login(error.message);rows=data;draw()}
 const soon=r=>r.status=='accepted'&&[r.tl_expiry,r.eid_expiry].some(d=>d&&(new Date(d)-new Date())/864e5<=60);
-const FL={all:()=>true,submitted:r=>r.status=='submitted',waiting:r=>['new','info_needed'].includes(r.status),accepted:r=>r.status=='accepted',rejected:r=>r.status=='rejected',soon};
+const FL={all:()=>true,submitted:r=>r.status=='submitted',waiting:r=>['new','info_needed','renewal'].includes(r.status),accepted:r=>r.status=='accepted',rejected:r=>r.status=='rejected',soon};
 function draw(){const q=Q.toLowerCase(),card=(k,l,c)=>`<div class="stat ${F==k?'on':''}" onclick="F='${k}';draw()"><span class="m">${l}</span><b class="${c||''}">${rows.filter(FL[k]).length}</b></div>`,
  f=rows.filter(FL[F]).filter(r=>[r.legal_name,r.owner_name,r.customer_id,r.tl_no,r.eid_no,r.trn,r.mobile,r.email].join(' ').toLowerCase().includes(q)),sr=sel&&rows.find(r=>r.id==sel);
  app.innerHTML=`<div class="top"><div class="in"><div class="brand"><b>TRUE LINK</b><span>Customer Registration</span></div><div class="f"><button class="g2 s" onclick="clearAll()">Clear all data</button><button class="g1 s" onclick="sb.auth.signOut().then(login)">Sign out</button></div></div></div>
@@ -51,7 +51,8 @@ function draw(){const q=Q.toLowerCase(),card=(k,l,c)=>`<div class="stat ${F==k?'
  <div class="two"><div class="card"><h2>Existing customer</h2><p class="m">You already have a customer ID. The link is emailed to the customer.</p>
   <div class="f"><input id="xid" placeholder="Customer ID *" size="12"><input id="xnm" placeholder="Name (optional)" size="18"><input id="xem" type="email" placeholder="Customer email *" size="22"><label class="f m"><input type="checkbox" id="xnl"> No trade licence</label><button onclick="add('existing')">Create and email link</button></div></div>
  <div class="card"><h2>New customer</h2><p class="m">The customer fills in everything. You review, accept and give the ID.</p>
-  <div class="f"><input id="nem" type="email" placeholder="Customer email *" size="26"><label class="f m"><input type="checkbox" id="nnl"> No trade licence</label><button onclick="add('new')">Create and email link</button></div></div></div>
+  <div class="f"><input id="nem" type="email" placeholder="Customer email *" size="26"><label class="f m"><input type="checkbox" id="nnl"> No trade licence</label><button onclick="add('new')">Create and email link</button><button class="o" onclick="add('new',true)">Show QR code</button></div><p class="m" style="margin:10px 0 0">For a QR code the email is optional. The customer enters their email on the form.</p></div></div>
+ <div class="card f between" style="gap:20px"><div style="flex:1;min-width:260px"><h2>Self-registration QR code</h2><p class="m" style="margin:4px 0 12px">Display it at the counter. A new customer scans it, enters their email, and receives their personal registration link by email.</p><div class="f"><button class="o s" onclick="dlQR()">Download</button><button class="o s" onclick="printQR()">Print</button></div></div><img id="pubqr" width="130" height="130" alt="QR code" style="border:1px solid var(--line);border-radius:10px;background:#fff"></div>
  <div class="card"><div class="f between"><h2>Customers <span class="m" style="font-weight:400">(${f.length})</span></h2><input id="q" placeholder="Search name, ID, number, email" size="32" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)" value="${esc(Q)}"></div>
  <div class="tw"><table><tr><th>Customer</th><th>Trade licence</th><th>Emirates ID</th><th>Status</th><th></th></tr>
  ${f.map(r=>{const s=st(r);return `<tr class="rw" onclick="sel='${r.id}';draw()"><td><b>${esc(r.legal_name)||'<span class="m">Awaiting customer</span>'}</b>${r.kind=='existing'?' <span class="pill p-gray">Existing</span>':''}<br><span class="m">${r.customer_id?'ID '+esc(r.customer_id):'No ID yet'}${r.owner_name&&r.owner_name!==r.legal_name?' · '+esc(r.owner_name):''}</span></td>
@@ -63,19 +64,28 @@ function drawer(r){const s=st(r),sub=!!r.submitted_at,x=r.extra_paths||[],V=(p,l
  <div class="f between" style="align-items:flex-start"><div><h2 style="font-size:20px;margin-bottom:6px">${esc(r.legal_name)||'New customer link'}</h2><span class="pill ${s[0]}">${s[1]}</span> ${r.kind=='existing'?'<span class="pill p-gray">Existing customer</span>':''}</div><button class="o s" onclick="sel=null;draw()">Close</button></div>
  ${r.admin_note?`<div class="note">${esc(r.admin_note)}</div>`:''}
  <h3>Customer ID</h3><input id="cid" value="${esc(r.customer_id)}" placeholder="Enter customer ID" onchange="setId('${r.id}',this.value)">
- <h3>Details</h3><div class="kv">${kv('Owner',esc(r.owner_name))}${kv('Trade licence',r.tl_none?'No trade licence':esc(r.tl_no)+(r.tl_expiry?'<br>'+badge(r.tl_expiry):''))}${kv('Emirates ID',esc(r.eid_no)+(r.eid_expiry?'<br>'+badge(r.eid_expiry):''))}${kv('VAT TRN',esc(r.trn))}${kv('Mobile',esc(r.mobile))}${kv('Email',esc(r.email))}${kv('Declaration',sub?(r.sign_method=='signed_copy'?'Signed copy uploaded':'Accepted by tick only'):'')}${kv('Submitted',sub?new Date(r.agreed_at).toLocaleString('en-GB'):'')}</div>
- ${sub?`<h3>Documents</h3><div class="f">${V(r.tl_path,'Trade licence')}${V(r.eid_path,'Emirates ID')}${V(r.vat_path,'VAT certificate')}${V(r.sig_path,'Signed declaration')}${x.map((p,i)=>V(p,'Extra '+(i+1))).join('')}</div>
+ <h3>Details</h3><div class="kv">${kv('Owner',esc(r.owner_name))}${kv('Trade licence',r.tl_none?'No trade licence':esc(r.tl_no)+(r.tl_expiry?'<br>'+badge(r.tl_expiry):''))}${kv('Emirates ID',esc(r.eid_no)+(r.eid_expiry?'<br>'+badge(r.eid_expiry):''))}${kv('VAT TRN',esc(r.trn))}${kv('Mobile',esc(r.mobile))}${kv('Email',esc(r.email))}${kv('Declaration',sub?'Accepted online (tick and confirm)':'')}${kv('Submitted',sub?new Date(r.agreed_at).toLocaleString('en-GB'):'')}</div>
+ ${sub?`<h3>Documents</h3><div class="f">${V(r.tl_path,'Trade licence')}${V(r.eid_path,'Emirates ID')}${V(r.vat_path,'VAT certificate')}${V(r.decl_path,'Declaration PDF')}${V(r.sig_path,'Signed copy (old)')}${x.map((p,i)=>V(p,'Extra '+(i+1))).join('')}</div>
  <div class="f" style="margin-top:10px"><button class="o s" onclick="decl('${r.id}')">Declaration record</button><button class="o s" onclick="zip('${r.id}')">Download ZIP</button></div>
  <h3>Decision</h3><div class="f"><button class="g" onclick="act('${r.id}','accepted')">Accept</button><button class="i" onclick="act('${r.id}','info_needed')">More info</button><button class="r" onclick="act('${r.id}','rejected')">Reject</button></div>`:`<h3>Options</h3><label class="f m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> Customer has no trade licence</label>`}
- <h3>Link and email</h3><div class="f">${['new','info_needed'].includes(r.status)?`<button class="o s" onclick="cp('${base()}?t=${r.token}')">Copy link</button>`:''}${r.status!='submitted'?`<button class="o s" onclick="mail('${r.id}')">Resend email</button>`:''}</div>
+ <h3>Link and email</h3><div class="f">${['new','info_needed','renewal'].includes(r.status)?`<button class="o s" onclick="cp('${base()}?t=${r.token}')">Copy link</button><button class="o s" onclick="showQR('${base()}?t=${r.token}','Registration QR code')">Show QR code</button>`:''}${r.status!='submitted'?`<button class="o s" onclick="mail('${r.id}')">Resend email</button>`:''}</div>
  <h3 class="bad">Danger zone</h3><button class="r o s" onclick="del('${r.id}')">Delete customer and files</button></aside></div>`}
-async function add(kind){const x=kind=='existing',g=i=>document.getElementById(i),email=(g(x?'xem':'nem').value||'').trim(),nl=g(x?'xnl':'nnl').checked,
+async function add(kind,qr){const x=kind=='existing',g=i=>document.getElementById(i),email=(g(x?'xem':'nem').value||'').trim(),nl=g(x?'xnl':'nnl').checked,
  cid=x?g('xid').value.trim().toUpperCase():null,nm=x?g('xnm').value.trim().toUpperCase():null;
- if(!/^\S+@\S+\.\S+$/.test(email))return alert('Enter a valid customer email.');
+ if((!qr||email)&&!/^\S+@\S+\.\S+$/.test(email))return alert('Enter a valid customer email.');
  if(x&&!cid)return alert('Enter the customer ID.');
  if(x&&rows.some(r=>r.customer_id==cid))return alert('This customer ID already exists.');
- const{data,error}=await sb.from('customers').insert({tl_none:nl,email,kind,customer_id:cid,legal_name:nm||null}).select().single();
- if(error)return alert(error.message);await load();navigator.clipboard.writeText(base()+'?t='+data.token).catch(()=>{});mail(data.id)}
+ const{data,error}=await sb.from('customers').insert({tl_none:nl,email:email||null,kind,customer_id:cid,legal_name:nm||null}).select().single();
+ if(error)return alert(error.message);await load();const link=base()+'?t='+data.token;
+ if(qr)return showQR(link,'Registration QR code');
+ navigator.clipboard.writeText(link).catch(()=>{});mail(data.id)}
+const signupUrl=()=>base().replace('index.html','signup.html'),QO={width:520,margin:2};
+async function showQR(url,title){const d=await QRCode.toDataURL(url,QO),o=document.createElement('div');o.className='ov';o.style.cssText='justify-content:center;align-items:center';o.onclick=e=>{if(e.target==o)o.remove()};
+ o.innerHTML=`<div class="card" style="text-align:center;max-width:380px;margin:0"><h2>${esc(title)}</h2><img src="${d}" width="260" height="260" style="margin:12px 0" alt="QR code"><p class="m" style="word-break:break-all;font-size:12px">${esc(url)}</p><div class="f" style="justify-content:center"><button class="o s" id="qd">Download</button><button class="o s" id="qc">Copy link</button><button class="s" id="qx">Close</button></div></div>`;document.body.appendChild(o);
+ o.querySelector('#qd').onclick=()=>{const a=document.createElement('a');a.href=d;a.download='registration-qr.png';a.click()};o.querySelector('#qc').onclick=()=>cp(url);o.querySelector('#qx').onclick=()=>o.remove()}
+async function qrInit(){const u=await QRCode.toDataURL(signupUrl(),QO),i=document.getElementById('pubqr');window._pq=u;if(i)i.src=u}
+function dlQR(){const a=document.createElement('a');a.href=window._pq;a.download='True-Link-self-registration-QR.png';a.click()}
+function printQR(){const w=window.open('','_blank');if(!w)return;w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Scan to register</title><style>body{font:18px system-ui,sans-serif;text-align:center;padding:40px}img.l{height:70px}.h{display:flex;justify-content:space-between;align-items:center;border-bottom:5px solid #0b63a8;padding-bottom:14px;margin-bottom:30px}</style></head><body><div class="h"><img class="l" src="assets/logo-amer.png" alt=""><b style="font-size:15px;letter-spacing:1px">TRUE LINK GOVERNMENT TRANSACTION CENTER L.L.C</b><img class="l" src="assets/logo-truelink.png" alt=""></div><h1>Scan to register</h1><p>Scan with your phone camera, enter your email,<br>and we will send you your registration link.</p><img src="${window._pq}" width="420" height="420"><script>setTimeout(function(){print()},500)<\/script></body></html>`);w.document.close()}
 async function setId(id,v){await sb.from('customers').update({customer_id:v.trim().toUpperCase()||null}).eq('id',id);await load()}
 async function setNone(id,v){await sb.from('customers').update({tl_none:v}).eq('id',id);await load()}
 async function wipe(tokens){const s=sb.storage.from('docs');let dirs=tokens;
@@ -95,36 +105,47 @@ async function clearAll(){
 function cp(t){navigator.clipboard.writeText(t).then(()=>alert('Link copied:\n'+t))}
 async function view(p){const{data}=await sb.storage.from('docs').createSignedUrl(p,120);data&&window.open(data.signedUrl,'_blank')}
 async function act(id,s){const r=rows.find(x=>x.id==id);let cid=r.customer_id,note=null;
- if(s=='accepted'&&r.sign_method!='signed_copy'&&!confirm('This customer accepted the declaration by tick only (no signed and stamped copy). Accept anyway?'))return;
  if(s=='accepted'){cid=cid||(prompt('Enter the customer ID for '+r.legal_name)||'').trim().toUpperCase();if(!cid)return}
  if(s=='rejected'){note=(prompt('Reason for rejection (sent to the customer):')||'').trim();if(!note)return}
  if(s=='info_needed'){note=(prompt('What more is needed? (sent to the customer):')||'').trim();if(!note)return}
  const{error}=await sb.from('customers').update({status:s,customer_id:cid,admin_note:note,status_at:new Date().toISOString()}).eq('id',id);
- if(error)return alert(error.message);await load();await mail(id)}
-async function mail(id){const r=rows.find(x=>x.id==id),{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,link:base()+'?t='+r.token}});let m=data&&data.error;
+ if(error)return alert(error.message);await load();if(s=='accepted')await makeDecl(id);await mail(id)}
+async function mail(id){let r=rows.find(x=>x.id==id);if(r.status=='accepted'&&!r.decl_path){await makeDecl(id);r=rows.find(x=>x.id==id)}
+ const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,link:base()+'?t='+r.token}});let m=data&&data.error;
  if(error){m=error.name=='FunctionsFetchError'?'Cannot reach the "'+(CFG.mail||'notify')+'" function. Check its name in config.js matches Supabase and that Verify JWT is switched off.':error.name=='FunctionsHttpError'?((await error.context.json().catch(()=>null))||{}).error||error.message:error.message}
  alert(m?'The email was not sent: '+m:'Email sent to '+r.email)}
-function declHTML(r){const n=esc(r.legal_name),o=esc(r.owner_name),co=esc(CFG.company),ind=r.tl_none,
+const DCSS='.dc{font:13px/1.65 system-ui,"Segoe UI",Arial,sans-serif;color:#101828;padding:34px 38px;background:#fff}.dc .hd{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:4px solid #0b63a8;padding-bottom:12px;margin-bottom:18px}.dc .hd img{height:56px;width:auto}.dc .hd .t{text-align:center;font-weight:700;color:#0b2a46;font-size:13px;letter-spacing:.8px;text-transform:uppercase}.dc h2{margin:0 0 10px;font-size:18px}.dc table{border-collapse:collapse}.dc td{padding:2px 18px 2px 0}.dc .g{display:grid;grid-template-columns:1fr 1fr;gap:26px;border:1px solid #d0d5dd;border-radius:10px;padding:16px;margin-top:14px}.dc .a{direction:rtl;text-align:right}.dc .sg{border:2px solid #067647;background:#ecfdf3;border-radius:10px;padding:12px 16px;margin-top:20px}';
+function declFrag(r,logos){const n=esc(r.legal_name),o=esc(r.owner_name),co=esc(CFG.company),ind=r.tl_none,
  d=new Date(r.agreed_at).toLocaleString('en-GB',{timeZone:'Asia/Dubai',dateStyle:'long',timeStyle:'short'});
  const en=`<p>${ind?`I, <b>${o}</b>, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of me shall be my sole responsibility.`:`I, <b>${o}</b>, owner of <b>${n}</b>, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of <b>${n}</b> shall be the responsibility of <b>${n}</b> and of me personally as its owner.`}</p>
 <p>I acknowledge that all such credit amounts are clear and undisputed, and I undertake to pay them in full upon request from True Link, without any delay, objection, or excuse.</p>
 <p>I understand that if I fail, neglect, or refuse to make the required payment, or discontinue payment during the ongoing works, such act shall be considered a violation and breach of trust. In such case, True Link shall have the full right to proceed legally against me, whether through civil or criminal proceedings, and to take all necessary legal actions, including precautionary seizure of my assets, filing a travel ban request, and any other measures permissible under UAE law.</p>
-<p>I acknowledge that this declaration is made voluntarily and with full legal awareness of its implications. I undertake not to challenge or dispute its validity at any time in the future, and I remain fully bound by its terms.</p><p><b>${ind?'This declaration must be signed by the customer.':'This declaration must be signed by the company owner and stamped with the company stamp.'}</b></p>`,
+<p>I acknowledge that this declaration is made voluntarily and with full legal awareness of its implications. I undertake not to challenge or dispute its validity at any time in the future, and I remain fully bound by its terms.</p>`,
  ar=`<p>${ind?`أقرّ أنا <b>${o}</b>، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${co}</b> لي أو نيابة عني تكون على مسؤوليتي الشخصية.`:`أقرّ أنا <b>${o}</b>، مالك <b>${n}</b>، بأن جميع الخدمات والرسوم والمبالغ من أي نوع التي تُمنح بالأجل لدى <b>${co}</b> للمنشأة المذكورة أو نيابة عنها تكون على مسؤولية <b>${n}</b> وعلى مسؤوليتي الشخصية بصفتي المالك.`}</p>
 <p>وأقرّ بأن جميع هذه المبالغ المستحقة واضحة وغير قابلة للنزاع، وأتعهد بسدادها كاملة فور طلبها من الشركة دون أي تأخير أو اعتراض أو عذر.</p>
 <p>وأفهم وأقرّ بأنه في حال امتناعي أو إهمالي أو رفضي سداد المبلغ المطلوب، أو توقفت عن السداد أثناء سير الأعمال، فإن ذلك يُعتبر مخالفة وإخلالاً بالأمانة، ويحق للشركة اتخاذ جميع الإجراءات القانونية ضدي، سواء المدنية أو الجزائية، بما في ذلك الحجز التحفظي على أموالي، وطلب منع السفر، وأي إجراءات أخرى يجيزها القانون في دولة الإمارات العربية المتحدة.</p>
-<p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p><p><b>${ind?'يجب أن يوقّع العميل على هذا الإقرار.':'يجب أن يوقّع مالك الشركة على هذا الإقرار وأن يختمه بختم الشركة.'}</b></p>`;
- return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Declaration ${esc(r.customer_id||r.legal_name)}</title><style>body{font:14px/1.6 system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px}.g{display:grid;grid-template-columns:1fr 1fr;gap:28px;border:1px solid #ccc;padding:16px;border-radius:8px}.a{direction:rtl;text-align:right}td{padding:2px 14px 2px 0}@media print{button{display:none}}</style></head><body>
-<button onclick="print()">Print / Save as PDF</button><h2>Signed declaration</h2>
-<table><tr><td>Customer ID</td><td><b>${esc(r.customer_id||'—')}</b></td></tr><tr><td>Name</td><td><b>${n}</b></td></tr><tr><td>Owner</td><td>${o}</td></tr><tr><td>Trade licence no.</td><td>${esc(r.tl_no||'—')}</td></tr><tr><td>Emirates ID no.</td><td>${esc(r.eid_no)}</td></tr><tr><td>Mobile / Email</td><td>${esc(r.mobile)} / ${esc(r.email)}</td></tr></table><br>
+<p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p>`;
+ return `${logos?`<div class="hd"><img src="assets/logo-amer.png" alt="" onerror="this.style.display='none'"><div class="t">True Link Government<br>Transaction Center L.L.C</div><img src="assets/logo-truelink.png" alt="" onerror="this.style.display='none'"></div>`:''}
+<h2>Customer declaration</h2><table><tr><td>Customer ID</td><td><b>${esc(r.customer_id||'—')}</b></td></tr><tr><td>Customer name</td><td><b>${n}</b></td></tr><tr><td>Owner</td><td>${o}</td></tr><tr><td>Trade licence no.</td><td>${esc(r.tl_no||'—')}</td></tr><tr><td>Emirates ID no.</td><td>${esc(r.eid_no)}</td></tr><tr><td>Mobile / Email</td><td>${esc(r.mobile)} / ${esc(r.email)}</td></tr></table>
 <div class="g"><div>${en}</div><div class="a">${ar}</div></div>
-<p><b>Signed electronically</b> by ${o} on <b>${d}</b> (Dubai time) by accepting this declaration online through the customer link.</p></body></html>`}
+<div class="sg"><b style="color:#067647">&#10004; ELECTRONICALLY SIGNED</b><br>Accepted online by <b>${o}</b> for <b>${n}</b><br>Date and time: <b>${d}</b> (Dubai time)<br>Reference: ${esc(String(r.id).slice(0,8).toUpperCase())} &middot; Method: online confirmation (tick and confirm)</div>`}
+function declHTML(r){return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Declaration ${esc(r.customer_id||r.legal_name)}</title><style>${DCSS}@media print{button{display:none}}</style></head><body><div class="dc"><button onclick="print()">Print / Save as PDF</button>${declFrag(r,false)}</div></body></html>`}
+async function makeDecl(id){const r=rows.find(x=>x.id==id);
+ try{const el=document.createElement('div');el.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#000';el.innerHTML=`<style>${DCSS}</style><div class="dc">${declFrag(r,true)}</div>`;document.body.appendChild(el);
+  await new Promise(ok=>setTimeout(ok,500));
+  const cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true});document.body.removeChild(el);
+  const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),W=210,H=297,pw=cv.width,ph=Math.floor(pw*H/W);
+  for(let y=0,i=0;y<cv.height;y+=ph,i++){const c=document.createElement('canvas');c.width=pw;c.height=Math.min(ph,cv.height-y);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(cv,0,y,pw,c.height,0,0,pw,c.height);if(i)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,W,c.height*W/pw)}
+  const path=`${r.token}/declaration-${Date.now()}.pdf`,up=await sb.storage.from('docs').upload(path,pdf.output('blob'),{contentType:'application/pdf'});if(up.error)throw up.error;
+  const u=await sb.from('customers').update({decl_path:path}).eq('id',id);if(u.error)throw u.error;await load();return true}
+ catch(x){alert('The declaration PDF could not be created: '+x.message+'\nThe email will be sent without it.');return false}}
 function decl(id){const r=rows.find(x=>x.id==id),w=window.open('','_blank');w.document.write(declHTML(r));w.document.close()}
 async function zip(id){const r=rows.find(x=>x.id==id);if(!r.customer_id)return alert('Enter the customer ID first. The folder is named with it.');
  const name=r.customer_id.replace(/[\\\/:*?"<>|]/g,'_'),Z=new JSZip(),F=Z.folder(name),ext=p=>(p.match(/\.[A-Za-z0-9]+$/)||[''])[0];
- const items=[[r.tl_path,'TRADE-LICENCE'],[r.eid_path,'EMIRATES-ID'],[r.vat_path,'VAT-CERTIFICATE'],[r.sig_path,'SIGNED-DECLARATION-UPLOADED'],...(r.extra_paths||[]).map((p,i)=>[p,'ADDITIONAL-'+(i+1)])].filter(x=>x[0]);
+ const items=[[r.tl_path,'TRADE-LICENCE'],[r.eid_path,'EMIRATES-ID'],[r.vat_path,'VAT-CERTIFICATE'],[r.decl_path,'DECLARATION-SIGNED-ONLINE'],[r.sig_path,'SIGNED-COPY-UPLOADED'],...(r.extra_paths||[]).map((p,i)=>[p,'ADDITIONAL-'+(i+1)])].filter(x=>x[0]);
  for(const[p,n]of items){const{data,error}=await sb.storage.from('docs').download(p);if(error)return alert('Download failed: '+error.message);F.file(n+ext(p),data)}
- F.file('SIGNED-DECLARATION.html',declHTML(r));
+ if(!r.decl_path)F.file('SIGNED-DECLARATION.html',declHTML(r));
  const b=await Z.generateAsync({type:'blob'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+{const d0=draw;draw=function(){d0();qrInit()}}
 boot();
 </script></body></html>
