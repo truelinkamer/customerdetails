@@ -22,7 +22,7 @@ button.o{background:none;color:var(--pri)}button:disabled{opacity:.4;cursor:not-
 <script src="config.js"></script>
 <script>
 const sb=supabase.createClient(CFG.url,CFG.key),$=id=>document.getElementById(id),T=new URLSearchParams(location.search).get('t');
-const app=$('app'),D={files:{},note:{},have:{},extra:[]},RAW={},DBG=new URLSearchParams(location.search).has('debug');let inv,step=1;
+const app=$('app'),D={files:{},note:{},have:{},extra:[],man:{}},RAW={},DBG=new URLSearchParams(location.search).has('debug');let inv,step=1;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
 async function init(){
@@ -31,7 +31,7 @@ async function init(){
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
  const S=inv.status;
  if(S=='submitted')return app.innerHTML='<h1>Under review</h1><p class="s">Thank you. We received your documents and are checking them. We will email you.</p>';
- if(S=='accepted')return app.innerHTML=`<h1>${inv.kind=='existing'?'Documents updated':'Registration complete'}</h1><p class="s">${inv.kind=='existing'?'Your details with TRUE LINK are up to date.':'You are registered with TRUE LINK.'}<br>Customer name: <b>${esc(inv.legal_name)}</b><br>${inv.customer_id?'Customer ID: <b>'+esc(inv.customer_id)+'</b>':''}${inv.tasheel_id?'<br>Tasheel Customer ID: <b>'+esc(inv.tasheel_id)+'</b>':''}</p>`;
+ if(S=='accepted')return app.innerHTML=`<h1>${inv.kind=='existing'?'KYC updated':'Registration complete'}</h1><p class="s">${inv.kind=='existing'?'Your details with TRUE LINK are up to date.':'You are registered with TRUE LINK.'}<br>Customer name: <b>${esc(inv.legal_name)}</b><br>${inv.customer_id?'Customer ID: <b>'+esc(inv.customer_id)+'</b>':''}${inv.tasheel_id?'<br>Tasheel Customer ID: <b>'+esc(inv.tasheel_id)+'</b>':''}</p>`;
  if(S=='rejected')return app.innerHTML=`<h1>Registration not accepted</h1><p class="s">${esc(inv.admin_note)}</p>`;
  if(S=='info_needed'||S=='renewal'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
@@ -100,8 +100,8 @@ async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){a
  if(k=='sig'){D.files.sig=f;render();return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
- keep();apply(k,g);const full=k=='vat'?g.no:g.no&&g.exp&&g.nm;
- D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. The expiry date must be read from the document.':'We could not read this document clearly. Please attach a clearer copy or the PDF. The expiry date must be read from the document.');
+ keep();apply(k,g);if(k!='vat')D.man[k]=!g.exp;const full=k=='vat'?g.no:g.no&&g.exp&&g.nm;
+ D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can enter the expiry date yourself.':'We could not read this document clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type the details yourself.');
  if(step==1)render()}
 const low=v=>String(v||'').trim().toLowerCase();
 async function sha(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -115,23 +115,23 @@ async function checkOtp(){const m=$('e'),c=($('otp').value||'').trim();m.style.c
 function pickX(el){keep();for(const f of el.files)if(f.size<=10485760&&D.extra.length<5)D.extra.push(f);render()}
 const fn=k=>D.files[k]?esc(D.files[k].name):D.have[k]?'(already uploaded)':'';
 function chk(){const t=today();let bad=0;
- [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const v=el.dataset.v,x=v&&v<t;w.textContent=x?`Warning: this ${n} expired on ${v}. Upload a valid document to continue.`:'';if(x)bad=1});
+ [['tl_exp','Trade licence'],['eid_exp','Emirates ID']].forEach(([k,n])=>{const el=$(k),w=$('w_'+k);if(!el||!w)return;const v=el.readOnly?el.dataset.v:el.value,x=v&&v<t;w.textContent=x?`Warning: this ${n} expired on ${v}. Upload a valid document to continue.`:'';if(x)bad=1});
  const b=$('nx');if(b)b.disabled=!!bad}
 const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]||D.have[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):D.have[k]?'Already uploaded. Click to replace':'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small style="${D.note[k][0]=='⚠'?'color:var(--err)':''}">${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
 const ex=()=>inv&&inv.kind=='existing';
 const needSvc=()=>inv&&inv.status=='new'&&inv.kind!='existing';
 const SVL={amer:'AMER',tasheel:'TASHEEL',both:'AMER + TASHEEL'};
 const dmy=v=>v?v.split('-').reverse().join('/'):'';
-const inp=(id,l,t='text')=>t=='date'?`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}${t=='email'?'vstat();':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
-function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(inv&&inv.tl_none)D.nm=D.ow}
+const inp=(id,l,t='text')=>t=='date'?(D.man[id=='tl_exp'?'tl':'eid']?`<label>${l}</label><input type="date" id="${id}" value="${esc(D[id])}" oninput="chk()" onchange="chk()"><small>We could not read this date from your document. Please enter it exactly as shown on the document.</small><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`):`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}${t=='email'?'vstat();':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
+function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(D.man.tl&&$('tl_exp'))D.tl_exp=$('tl_exp').value;if(D.man.eid&&$('eid_exp'))D.eid_exp=$('eid_exp').value;if(inv&&inv.tl_none)D.nm=D.ow}
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
  if(step==0)app.innerHTML=`<h1>What would you like to register for?</h1><p class="s">Choose one option to continue.</p>
  ${[['amer','AMER','Register for Amer services'],['tasheel','TASHEEL','Register for Tasheel services'],['both','AMER + TASHEEL','Register for both Amer and Tasheel']].map(([k,t,d])=>`<div class="opt ${D.svc==k?'on':''}" role="button" tabindex="0" onclick="D.svc='${k}';render()"><b>${t}</b><span>${d}</span></div>`).join('')}
  <div class="row"><span></span><button ${D.svc?'':'disabled'} onclick="go(1)">Next</button></div><div class="err" id="e"></div>`;
- if(step==1)app.innerHTML=`<h1>${ex()?'Update your documents':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files first.':'Attach your files first.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
+ if(step==1)app.innerHTML=`<h1>${ex()?'KYC update':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files first.':'Attach your files first.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
  <p class="tip" style="margin:0 0 8px"><b>Note:</b> All documents must be valid. Expired documents cannot be accepted.</p>
- ${ex()?`<p class="tip" style="margin:0 0 8px">As part of the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our customer records up to date. <b>Please submit your details by ${esc(CFG.deadline||'20 December 2026')}.</b></p>`:''}
+ ${ex()?`<p class="tip" style="margin:0 0 8px">As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our customer records up to date. <b>Please submit your details by ${esc(CFG.deadline||'20 December 2026')}.</b></p>`:''}
  ${inv.customer_id?`<p class="tip" style="margin:0 0 8px">Customer ID: <b>${esc(inv.customer_id)}</b></p>`:''}
  ${['info_needed','renewal'].includes(inv.status)?`<p class="tip" style="color:var(--err)"><b>${inv.status=='renewal'?'Please update your documents':'More information needed'}:</b> ${esc(inv.admin_note)}</p>`:''}
  ${nl?'':up('f1','Trade licence copy','tl')}${up('f2','Owner’s Emirates ID copy','eid')}
@@ -165,8 +165,8 @@ function go(n){keep();const e=$('e');
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
   if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner name.';
-   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload a clear copy of the trade licence. Its number and expiry date are read from it.';
-   else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload a clear copy of the Emirates ID. Its number and expiry date are read from it.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
+   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
+   else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
   if(m){e.textContent=m;return}}
  step=n;render()}
@@ -174,11 +174,12 @@ async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitti
  try{const p={},u1=async(f,k)=>{const path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;const{error}=await sb.storage.from('docs').upload(path,f);if(error)throw error;return path};
  for(const k of['tl','eid','vat','sig'])if(D.files[k]&&(k!='tl'||!inv.tl_none)&&(k!='vat'||D.vat))p[k]=await u1(D.files[k],k);
  if(D.svc)await sb.rpc('set_services',{t:T,s:D.svc});
+ await sb.rpc('set_flags',{t:T,p_tl:!!D.man.tl,p_eid:!!D.man.eid});
  const xs=[];for(const f of D.extra)xs.push(await u1(f,'extra'));
  const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_sig_path:p.sig||null,p_extra:xs});
  if(error)throw error;if(!data)throw{message:'This link was already used.'};
  sha(en()+ar()+[D.nm,D.ow,D.eid_no,D.email].join('|')).then(h=>sb.functions.invoke(CFG.mail||'notify',{body:{token:T,hash:h}}));
- app.innerHTML=`<h1>Thank you</h1><p class="s">Your ${ex()?'updated ':''}documents and declaration were received. We will check them and email you the result.</p>`}
+ app.innerHTML=`<h1>Thank you</h1><p class="s">${ex()?'Your KYC update (documents and declaration) was received.':'Your documents and declaration were received.'} We will check it and email you the result.</p>`}
  catch(x){b.disabled=false;b.textContent='Submit';$('e').textContent='Submission failed: '+(x&&x.message||'please try again.')}}
 {const r0=render;render=function(){r0();chk();vstat()}}
 init();
