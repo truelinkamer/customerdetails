@@ -117,7 +117,7 @@ async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){a
 const low=v=>String(v||'').trim().toLowerCase();
 async function sha(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function vstat(){const e=$('vs');if(!e||!$('email'))return;const em=low($('email').value);
- e.innerHTML=D.vEmail&&D.vEmail===em?'<p style="color:var(--ok);margin:12px 0 0;font-weight:500">&#10003; Email verified</p>':`<p class="s" style="margin:12px 0 8px">Please verify your email address. We will send you a 6-digit code.</p><button class="o" onclick="sendOtp()">Send verification code</button>${D.otpFor===em?`<label>Enter the code from your email</label><div style="display:flex;gap:10px"><input type="text" id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit"><button onclick="checkOtp()">Verify</button></div>`:''}`}
+ e.innerHTML=D.vEmail&&D.vEmail===em?'<p style="color:var(--ok);margin:12px 0 0;font-weight:500">&#10003; Email verified</p>':`<p class="s" style="margin:12px 0 8px">Please verify your email address. We will send you a 6-digit code.</p><button class="o" onclick="sendOtp()">${D.otpFor===em?'Resend code':'Send verification code'}</button>${D.otpFor===em?`<label>Enter the code from your email</label><div style="display:flex;gap:10px"><input type="text" id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit"><button onclick="checkOtp()">Verify</button></div>`:''}`}
 async function callOtp(b){const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{token:T,...b}});return error?{error:'Could not reach the server. Please try again.'}:data}
 async function sendOtp(){keep();const em=low(D.email),m=$('e');m.style.color='var(--err)';if(!/^\S+@\S+\.\S+$/.test(em)){m.textContent='Enter a valid email address first.';return}
  m.textContent='Sending code…';const r=await callOtp({otp:'send',email:em});if(r&&r.ok){D.otpFor=em;m.style.color='var(--mut)';m.textContent='Code sent. Please check your inbox (and spam folder).';vstat()}else m.textContent=(r&&r.error)||'Could not send the code.'}
@@ -161,7 +161,7 @@ function render(){const nl=inv.tl_none;
  <div class="rv">${D.svc?`<span>Registering for</span><b>${SVL[D.svc]}</b>`:''}<span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner</span><b>${esc(D.ow)}</b>`}
  ${nl?'':`<span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b>`}
  <span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>
- ${D.vat?`<span>VAT TRN</span><b>${esc(D.trn)}</b>`:''}<span>Files</span><b>${nl?'':fn('tl')+'<br>'}${fn('eid')}${D.vat?'<br>'+fn('vat'):''}${D.extra.length?'<br>+ '+D.extra.length+' additional':''}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div>
+ ${D.vat?`<span>VAT TRN</span><b>${esc(D.trn)}</b>`:''}<span>Files</span><b>${nl?'':fn('tl')+'<br>'}${fn('eid')}${D.vat?'<br>'+fn('vat'):''}${D.extra.length?'<br>+ '+D.extra.length+' additional':''}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div><div id="em"></div>
  <label>Declaration</label><div class="decl" tabindex="0"><div>${en()}</div><div>${ar()}</div></div>
  <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" ${D.ag?'checked':''} onchange="D.ag=this.checked;$('sub').disabled=!D.ag"> I have read and accept this declaration and confirm I am legally authorised to ${nl?'accept it':'sign for the company'}.</label>
  <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" ${D.ag?'':'disabled'} onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
@@ -182,7 +182,27 @@ function go(n){keep();const e=$('e');
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
   if(m){e.textContent=m;return}}
  step=n;render()}
-async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitting…';
+const EMRE=/^\S+@\S+\.\S+$/,IS=`width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit`;
+function emBox(){const e=$('em');if(!e)return;
+ if(!D.chg){e.innerHTML=`<p class="s" style="margin:10px 0 0">Email: <b>${esc(D.email)}</b> <span style="color:var(--ok)">&#10003; verified</span> &nbsp;<a href="#" onclick="chgEm();return false">Change email</a></p>`;return}
+ e.innerHTML=`<div class="rv" style="display:block;margin-top:12px"><label style="margin-top:0">New email address</label><input type="email" id="nem" value="${esc(D.nem||'')}" placeholder="name@example.com" style="${IS}">
+ <div class="row" style="margin-top:10px"><button class="o" onclick="cnlEm()">Cancel</button><button id="rsb" class="o" onclick="sendNem()">${D.nemFor?'Resend code':'Send verification code'}</button></div>
+ ${D.nemFor?`<label>Enter the code sent to ${esc(D.nemFor)}</label><div style="display:flex;gap:10px"><input type="text" id="notp" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="flex:1;${IS}"><button onclick="verNem()">Verify</button></div>`:''}</div>`;rsTick()}
+function chgEm(){D.chg=true;D.nem='';D.nemFor='';D.rs=0;emBox();const m=$('e');if(m)m.textContent=''}
+function cnlEm(){D.chg=false;D.nemFor='';emBox();const m=$('e');if(m)m.textContent=''}
+function rsTick(){const b=$('rsb');if(!b||!D.nemFor)return;const n=Math.ceil(((D.rs||0)-Date.now())/1000);if(n>0){b.disabled=true;b.textContent='Resend code ('+n+'s)';setTimeout(rsTick,1000)}else{b.disabled=false;b.textContent='Resend code'}}
+async function sendNem(){const em=low($('nem').value),m=$('e');m.style.color='var(--err)';
+ if(!EMRE.test(em)){m.textContent='Enter a valid email address.';return}
+ if(em==low(D.email)){m.textContent='This is already your verified email address.';return}
+ m.style.color='var(--mut)';m.textContent='Sending code…';const r=await callOtp({otp:'send',email:em});
+ if(r&&r.ok){D.nem=em;D.nemFor=em;D.rs=Date.now()+30000;emBox();m.style.color='var(--mut)';m.textContent='Code sent. Please check your inbox (and spam folder).'}
+ else{m.style.color='var(--err)';m.textContent=(r&&r.error)||'Could not send the code.'}}
+async function verNem(){const m=$('e'),c=($('notp').value||'').trim();m.style.color='var(--err)';if(c.length!=6){m.textContent='Enter the 6-digit code.';return}
+ const r=await callOtp({otp:'check',code:c});
+ if(r&&r.ok){D.email=D.nem;D.vEmail=low(D.nem);D.chg=false;D.nemFor='';render();const q=$('e');q.style.color='var(--ok)';q.textContent='Email address updated and verified.'}
+ else m.textContent=(r&&r.error)||'The code is not correct.'}
+async function submit(){if(D.chg){$('e').style.color='var(--err)';$('e').textContent='Please verify the new email address, or cancel the change, before submitting.';return}
+ const b=$('sub');b.disabled=true;b.textContent='Submitting…';
  try{const p={},u1=async(f,k)=>{const path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;const{error}=await sb.storage.from('docs').upload(path,f);if(error)throw error;return path};
  for(const k of['tl','eid','vat','sig'])if(D.files[k]&&(k!='tl'||!inv.tl_none)&&(k!='vat'||D.vat))p[k]=await u1(D.files[k],k);
  if(D.svc)await sb.rpc('set_services',{t:T,s:D.svc});
@@ -193,6 +213,6 @@ async function submit(){const b=$('sub');b.disabled=true;b.textContent='Submitti
  sha(en()+ar()+[D.nm,D.ow,D.eid_no,D.email].join('|')).then(h=>sb.functions.invoke(CFG.mail||'notify',{body:{token:T,hash:h}}));
  app.innerHTML=`<h1>Thank you</h1><p class="s">${ex()?'Your KYC update (documents and declaration) was received.':'Your documents and declaration were received.'} We will check it and email you the result.</p>`}
  catch(x){b.disabled=false;b.textContent='Submit';$('e').textContent='Submission failed: '+(x&&x.message||'please try again.')}}
-{const r0=render;render=function(){r0();chk();vstat()}}
+{const r0=render;render=function(){r0();chk();vstat();emBox()}}
 init();
 </script></body></html>
