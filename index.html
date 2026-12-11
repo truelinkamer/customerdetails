@@ -60,20 +60,23 @@ function loose(s){/* date misread by OCR, e.g. o7/0712022 */
    if(y>2000&&y<2100&&m>0&&m<13&&dd>0&&dd<32)return `${y}-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`}return''}
 function expiry(t){
  const L=/exp[il1][a-z]{1,6}/gi;let m;
- while(m=L.exec(t)){const sl=t.slice(m.index+m[0].length,m.index+m[0].length+90).split('\n'),l=dates(sl[0].slice(0,45)+' '+(sl[1]||'').slice(0,30));
-  const r=l.length?l[0]:loose(sl[0].slice(0,45))||loose(sl[1]||'');if(r)return r}
+ while(m=L.exec(t)){const sl=t.slice(m.index+m[0].length,m.index+m[0].length+120).split('\n'),a=dates(sl[0].slice(0,45)),b=dates((sl[1]||'').slice(0,60)).sort();
+  const r=a.length?a[0]:b.length?b[b.length-1]:loose(sl[0].slice(0,45))||loose(sl[1]||'');if(r)return r}
  const ex=new Set(),I=/issu[a-z]*|birth|print|born/gi;
  while(m=I.exec(t)){const d=dates(t.slice(m.index,m.index+50));if(d[0])ex.add(d[0])}
  const c=dates(t).filter(d=>!ex.has(d)).sort();return c.length?c[c.length-1]:''}
-const LBL=/^(?:licen|legal|issue|expir|regist|address|activity|nationality|date|trade|company|business|firm|name|no\b|number)/i;
-const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').trim();
+const LBL=/^(?:licen|legal|issue|expir|regist|address|activity|nationality|date|trade|company|business|firm|name|no\b|number|formation|operating|type|manager|code)/i;
+const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card|formation|operating)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').replace(/^[\s\/\-.,]+/,'').trim();
 function parse(k,t){const g={};
  if(k=='vat'){const m=/(?:TRN|tax\s*registration\s*(?:number|no\.?))[^0-9]{0,40}((?:\d\s?){15})/i.exec(t)||/\b(1\s?0\s?0(?:\s?\d){12})\b/.exec(t);if(m)g.no=m[1].replace(/\D/g,'');return g}
  if(k=='eid'){
   const m=/784\D{0,3}(\d{4})\D{0,3}(\d{7})\D{0,3}(\d)/.exec(t);if(m)g.no=`784-${m[1]}-${m[2]}-${m[3]}`;
   const n=/\bname\b[\s:.\-]*([A-Za-z][^\n]{2,70})/i.exec(t);if(n){const v=clean(n[1]);if(v.length>2)g.nm=v}}
  else{
-  const m=/licen[cs]e\s*(?:no\.?|number|#)[\s:.\-]*([A-Z0-9][A-Z0-9\-\/]{3,19})/i.exec(t);if(m&&/\d/.test(m[1]))g.no=m[1];
+  const NR=/licen[cs]e\s*(?:no\.?|number|#)[\s:.\-]*([A-Z0-9][A-Z0-9\-\/.]{3,19})/gi;let m;while(m=NR.exec(t)){const v=m[1].replace(/[.\-\/]+$/,'');if(/\d/.test(v)&&v.length>3){g.no=v;break}}
+  if(!g.no){const Ls=t.split('\n');for(let i=0;i<Ls.length-1&&!g.no;i++){if(!/licen[cs]e\s*no/i.test(Ls[i]))continue;
+   const tk=(Ls[i+1].match(/[A-Z0-9][A-Z0-9\-\/.]{3,19}/gi)||[]).map(x=>x.replace(/[.\-\/]+$/,'')).filter(x=>/\d/.test(x)&&!/^\d{1,2}[-\/.](?:\d{1,2}|[A-Za-z]{3})[-\/.]\d{4}$/.test(x));
+   if(tk.length)g.no=/formation/i.test(Ls[i])&&Ls[i].search(/formation/i)<Ls[i].search(/licen[cs]e\s*no/i)?tk[tk.length-1]:tk[0]}}
   const R=/(?:(?:business|company|firm|trade|establishment|commercial|legal)\s*name|name\s*of\s*(?:the\s*)?(?:company|establishment|business|firm))[\s:.\-]*/gi;let v='',q;
   while(!v&&(q=R.exec(t)))for(const ln of t.slice(q.index+q[0].length,q.index+q[0].length+200).split('\n').slice(0,3)){const c=clean(ln);if(c.length>3&&!LBL.test(c)){v=c;break}}
   if(!v){const f=/([^\n]*\b(?:L\.?L\.?C\.?|LLC|FZ-?LLC|FZE|FZCO|EST\.?|ESTABLISHMENT)[^\n]*)/i.exec(t);if(f)v=clean(f[1])}
@@ -86,12 +89,20 @@ async function extract(f,k){const got={};
  if(f.type!=='application/pdf'){await deep(await prep(f),add,done);return got}
  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
- const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,N=Math.min(pdf.numPages,2);let t='';
- for(let i=1;i<=N;i++){t+=layerText((await(await pdf.getPage(i)).getTextContent()).items)+'\n'}
+ const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise,N=Math.min(pdf.numPages,2);let t='',P={};
+ for(let i=1;i<=N;i++){const tc=(await(await pdf.getPage(i)).getTextContent()).items;t+=layerText(tc)+'\n';if(k=='tl'){const q=posParse(tc);for(const x in q)if(q[x]&&!P[x])P[x]=q[x]}}
+ for(const x in P)got[x]=P[x];
  if(t.replace(/\s/g,'').length>30)add(t);
  for(let i=1;i<=N&&!done();i++){const pg=await pdf.getPage(i),vp=pg.getViewport({scale:4}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
   await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;await deep(cv,add,done)}
  return got}
+function posParse(items){const I=items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width||0})),g={},AR=/[\u0600-\u06FF\uFB50-\uFEFF]/;
+ const under=(l,ok,max)=>{let b=null;for(const c of I){const dy=l.y-c.y,ov=Math.min(c.x+c.w,l.x+l.w)-Math.max(c.x,l.x);if(dy>4&&dy<max&&ov>0&&ok(c.s)&&(!b||dy<b.dy))b={dy,s:c.s}}return b&&b.s};
+ for(const l of I){
+  if(!g.no&&/licen[cs]e\s*(?:no|number)/i.test(l.s)&&!/formation/i.test(l.s)){const v=under(l,x=>/^[A-Z0-9][A-Z0-9\-\/.]{3,19}$/i.test(x)&&/\d/.test(x),45);if(v)g.no=v.replace(/[.\-\/]+$/,'')}
+  if(!g.exp&&/expir/i.test(l.s)){const v=under(l,x=>dates(x).length>0,45);if(v)g.exp=dates(v)[0]}
+  if(!g.nm&&/(?:company|business|trade|legal)\s*name/i.test(l.s)){const v=under(l,x=>!AR.test(x)&&/[A-Za-z]{3}/.test(x)&&!LBL.test(x),65);if(v)g.nm=clean(v)}}
+ return g}
 function layerText(items){const Ls=[];
  for(const it of items){if(!it.str)continue;const y=it.transform[5];let l=Ls.find(q=>Math.abs(q.y-y)<=3);if(!l){l={y,p:[]};Ls.push(l)}l.p.push({x:it.transform[4],w:it.width||0,s:it.str})}
  return Ls.sort((a,b)=>b.y-a.y).map(l=>{l.p.sort((a,b)=>a.x-b.x);let s='',e=null;for(const q of l.p){s+=(e!==null&&q.x-e>1.5?' ':'')+q.s;e=q.x+q.w}return s}).join('\n')}
@@ -100,8 +111,8 @@ async function pick(el,k){const f=el.files[0];if(!f)return;if(f.size>10485760){a
  if(k=='sig'){D.files.sig=f;render();return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
- keep();apply(k,g);if(k!='vat')D.man[k]=!g.exp;const full=k=='vat'?g.no:g.no&&g.exp&&g.nm;
- D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can enter the expiry date yourself.':'We could not read this document clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type the details yourself.');
+ keep();if(k=='tl'){D.tl_no='';D.tl_exp=''}apply(k,g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
+ D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can enter the expiry date yourself.':'We could not read '+(!g.no&&!g.exp?'the licence number and expiry date':!g.no?'the licence number':'the expiry date')+' clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type '+(!g.no&&!g.exp?'them':'it')+' yourself.');
  if(step==1)render()}
 const low=v=>String(v||'').trim().toLowerCase();
 async function sha(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -121,9 +132,10 @@ const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]||D.have[k]?
 const ex=()=>inv&&inv.kind=='existing';
 const needSvc=()=>inv&&inv.status=='new'&&inv.kind!='existing';
 const SVL={amer:'AMER',tasheel:'TASHEEL',both:'AMER + TASHEEL'};
+const tlNo=()=>D.man.tl_no?`<label>Trade licence number</label><input type="text" id="tl_no" value="${esc(D.tl_no)}" oninput="caps(this)" placeholder="Type exactly as on your licence" style="text-transform:uppercase"><small>We could not read this number from your document. Please enter it exactly as shown on the licence.</small>`:`<label>Trade licence number</label><input type="text" id="tl_no" readonly tabindex="-1" value="${esc(D.tl_no)}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed">`;
 const dmy=v=>v?v.split('-').reverse().join('/'):'';
-const inp=(id,l,t='text')=>t=='date'?(D.man[id=='tl_exp'?'tl':'eid']?`<label>${l}</label><input type="date" id="${id}" value="${esc(D[id])}" oninput="chk()" onchange="chk()"><small>We could not read this date from your document. Please enter it exactly as shown on the document.</small><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`):`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}${t=='email'?'vstat();':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
-function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(D.man.tl&&$('tl_exp'))D.tl_exp=$('tl_exp').value;if(D.man.eid&&$('eid_exp'))D.eid_exp=$('eid_exp').value;if(inv&&inv.tl_none)D.nm=D.ow}
+const inp=(id,l,t='text')=>t=='date'?(D.man[id=='tl_exp'?'tl_exp':'eid']?`<label>${l}</label><input type="date" id="${id}" value="${esc(D[id])}" oninput="chk()" onchange="chk()"><small>We could not read this date from your document. Please enter it exactly as shown on the document.</small><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`):`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}${t=='email'?'vstat();':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
+function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(D.man.tl_exp&&$('tl_exp'))D.tl_exp=$('tl_exp').value;if(D.man.eid&&$('eid_exp'))D.eid_exp=$('eid_exp').value;if(inv&&inv.tl_none)D.nm=D.ow}
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
  if(step==0)app.innerHTML=`<h1>What would you like to register for?</h1><p class="s">Choose one option to continue.</p>
@@ -139,7 +151,7 @@ function render(){const nl=inv.tl_none;
  ${['info_needed','renewal'].includes(inv.status)?`<label>Additional documents (optional)</label><label class="up" for="f4">${D.extra.length?D.extra.map(f=>esc(f.name)).join(', '):'Click to upload'}<input id="f4" type="file" multiple accept=".jpg,.jpeg,.png,.pdf" onchange="pickX(this)"></label>`:''}
  <p class="tip">Details below are read from your files. Correct anything that looks wrong.</p>
  ${nl?inp('ow','Customer name (as on Emirates ID)'):inp('nm','Company / customer name')+inp('ow','Owner full name')}
- ${nl?'':inp('tl_no','Trade licence number')+inp('tl_exp','Trade licence expiry date','date')}
+ ${nl?'':tlNo()+inp('tl_exp','Trade licence expiry date','date')}
  ${inp('eid_no','Emirates ID number')}${inp('eid_exp','Emirates ID expiry date','date')}${D.vat?inp('trn','TRN (Tax Registration Number)'):''}
  <div class="row">${needSvc()?'<button class="o" onclick="go(0)">Back</button>':'<span></span>'}<button id="nx" onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==2)app.innerHTML=`<h1>Contact details</h1><p class="s">We will use these to reach you.</p>
@@ -165,7 +177,7 @@ function go(n){keep();const e=$('e');
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
   if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner name.';
-   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';
+   else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';else if(!inv.tl_none&&!/^[A-Z0-9][A-Z0-9\-\/.]{3,19}$/.test(D.tl_no))m='The trade licence number does not look correct. Please check it.';
    else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID and fill in its number and expiry date.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
   if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
   if(m){e.textContent=m;return}}
