@@ -35,7 +35,7 @@ async function init(){
  if(S=='rejected')return app.innerHTML=`<h1>Registration not accepted</h1><p class="s">${esc(inv.admin_note)}</p>`;
  if(S=='info_needed'||S=='renewal'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
- if(needSvc()){step=0;D.svc=inv.services||''}
+ if(needSvc()){step=0;D.svc=''}else if(inv.status=='new'&&inv.kind!='existing'&&inv.services)D.svc=inv.services;
  render()}
 /* ---- read details from uploaded documents ---- */
 const load=s=>new Promise((r,j)=>{const e=document.createElement('script');e.src=s;e.onload=r;e.onerror=j;document.head.appendChild(e)});
@@ -130,7 +130,7 @@ function chk(){const t=today();let bad=0;
  const b=$('nx');if(b)b.disabled=!!bad}
 const up=(id,l,k)=>`<label>${l}</label><label class="up ${D.files[k]||D.have[k]?'ok':''}" for="${id}">${D.files[k]?esc(D.files[k].name):D.have[k]?'Already uploaded. Click to replace':'Click to upload'}<input id="${id}" type="file" accept=".jpg,.jpeg,.png,.pdf" onchange="pick(this,'${k}')"></label>${D.note[k]?`<small style="${D.note[k][0]=='⚠'?'color:var(--err)':''}">${esc(D.note[k])}</small>`:''}${DBG&&RAW[k]?`<details open><summary>What the reader saw</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(RAW[k])}</pre></details>`:''}`;
 const ex=()=>inv&&inv.kind=='existing';
-const needSvc=()=>inv&&inv.status=='new'&&inv.kind!='existing';
+const needSvc=()=>inv&&inv.status=='new'&&inv.kind!='existing'&&!inv.services;
 const SVL={amer:'AMER',tasheel:'TASHEEL',both:'AMER + TASHEEL'};
 const tlNo=()=>D.man.tl_no?`<label>Trade licence number</label><input type="text" id="tl_no" value="${esc(D.tl_no)}" oninput="caps(this)" placeholder="Type exactly as on your licence" style="text-transform:uppercase"><small>We could not read this number from your document. Please enter it exactly as shown on the licence.</small>`:`<label>Trade licence number</label><input type="text" id="tl_no" readonly tabindex="-1" value="${esc(D.tl_no)}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed">`;
 const dmy=v=>v?v.split('-').reverse().join('/'):'';
