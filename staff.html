@@ -35,9 +35,11 @@ const dt=d=>d?new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short
 /* what staff see for each status */
 const ST={new:['Link sent - waiting for customer','p-warn'],info_needed:['More information requested','p-warn'],renewal:['Document renewal requested','p-warn'],
  submitted:['Submitted - under review','p-pri'],accepted:['Completed','p-ok'],rejected:['Not accepted - ask admin','p-bad']};
+const TT={all:'All existing customers',done:'KYC done',notdone:'KYC not done',waiting:'Link sent - waiting for customer',submitted:'Submitted - under review',accepted:'Completed (accepted)',rejected:'Not accepted'};
 const stOf=r=>ST[r.status]||[r.status||'Link sent - waiting for customer','p-gray'];
 const WAIT=['new','info_needed','renewal'];
-const FL={all:()=>true,waiting:r=>WAIT.includes(r.status),submitted:r=>r.status=='submitted',accepted:r=>r.status=='accepted',rejected:r=>r.status=='rejected'};
+const DONE=['submitted','accepted'];   /* KYC done = customer has submitted (under review or accepted). Change here if you want accepted only. */
+const FL={all:()=>true,done:r=>DONE.includes(r.status),notdone:r=>!DONE.includes(r.status),waiting:r=>WAIT.includes(r.status),submitted:r=>r.status=='submitted',accepted:r=>r.status=='accepted',rejected:r=>r.status=='rejected'};
 
 async function boot(){const{data:{session}}=await sb.auth.getSession();session?load():login()}
 function login(m=''){app.innerHTML=`<div class="card" style="max-width:380px;width:calc(100% - 32px);margin:90px auto"><h2 style="font-size:22px;margin-bottom:14px">Staff sign in</h2><div class="f" style="flex-direction:column;align-items:stretch"><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')signin()"><button onclick="signin()">Sign in</button><span class="bad">${esc(m)}</span></div></div>`}
@@ -55,15 +57,21 @@ function draw(){
  const q=Q.toLowerCase(),card=(k,l,c)=>`<div class="stat ${F==k?'on':''}" onclick="F='${k}';draw()"><span class="m">${l}</span><b class="${c||''}">${rows.filter(FL[k]).length}</b></div>`,
  f=rows.filter(FL[F]).filter(r=>[r.legal_name,r.customer_id,r.email].join(' ').toLowerCase().includes(q));
  app.innerHTML=`<div class="top"><div class="in"><div class="brand"><b>TRUE LINK</b><span>Staff - Existing customers</span></div><div class="f"><button class="g1 s" onclick="load()">Refresh</button><button class="g1 s" onclick="out()">Sign out</button></div></div></div>
- <div class="wrap"><div class="stats">${card('all','All existing customers')}${card('waiting','Waiting for customer','c-warn')}${card('submitted','Submitted - under review','c-pri')}${card('accepted','Completed','c-ok')}${card('rejected','Not accepted','c-bad')}</div>
+ <div class="wrap"><div class="stats">${card('all','All existing customers')}${card('done','KYC done','c-ok')}${card('notdone','KYC not done','c-warn')}${card('waiting','Link sent - waiting','c-warn')}${card('submitted','Under review','c-pri')}${card('accepted','Completed (accepted)','c-ok')}${card('rejected','Not accepted','c-bad')}</div>
  <div class="card"><h2>Send KYC update link</h2><p class="m" style="margin:0 0 12px">Enter the customer's ID and email. They receive an email with their personal KYC update link.</p>
   <div class="f"><input id="xid" placeholder="Customer ID *" size="12"><input id="xnm" placeholder="Name (optional)" size="18"><input id="xem" type="email" placeholder="Customer email *" size="24"><label class="f m"><input type="checkbox" id="xnl"> No trade licence</label><button id="sendb" onclick="add()" ${busy?'disabled':''}>Send link</button></div>
   ${note?`<div class="msg ${note.bad?'bad':'ok'}">${esc(note.t)}</div>`:''}</div>
- <div class="card"><div class="f between"><h2>Existing customers <span class="m" style="font-weight:400">(${f.length})</span></h2><input id="q" placeholder="Search name, ID, email" size="30" value="${esc(Q)}" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)"></div>
+ <div class="card"><div class="f between"><h2>${esc(TT[F])} <span class="m" style="font-weight:400">(${f.length})</span></h2><div class="f"><button class="o s" onclick="csv()">Download this list (CSV)</button><input id="q" placeholder="Search name, ID, email" size="30" value="${esc(Q)}" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)"></div></div>
   <div class="tw"><table><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Last update</th><th></th></tr>
   ${f.map(r=>{const[l,c]=stOf(r);return`<tr><td><b>${esc(r.customer_id)}</b></td><td>${esc(r.legal_name)||'<span class="m">-</span>'}</td><td>${esc(r.email)}</td><td><span class="pill ${c}">${esc(l)}</span></td><td class="m">${dt(r.created_at)}</td><td class="m">${dt(r.status_at||r.submitted_at)}</td><td>${(r.status||'new')=='new'?`<button class="o s" onclick="resend('${r.id}')">Resend link</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="m" style="padding:24px;text-align:center">No customers found.</td></tr>'}</table></div></div></div>`;
  if(clr){clr=false}else{['xid','xnm','xem'].forEach((i,n)=>g(i).value=sv[n]);g('xnl').checked=svc}}
 
+function csv(){
+ const q=Q.toLowerCase(),f=rows.filter(FL[F]).filter(r=>[r.legal_name,r.customer_id,r.email].join(' ').toLowerCase().includes(q));
+ const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"',d=x=>x?new Date(x).toISOString().slice(0,10):'';
+ const L=[['Customer ID','Name','Email','Status','Added','Submitted','Last update'].map(c).join(',')].concat(f.map(r=>[r.customer_id,r.legal_name,r.email,stOf(r)[0],d(r.created_at),d(r.submitted_at),d(r.status_at)].map(c).join(',')));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ a.download='existing-customers-'+F+'-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove()}
 async function sendMail(id){
  const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,base:base()}});
  let m=data&&data.error;
