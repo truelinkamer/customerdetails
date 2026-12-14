@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--ink:#0f172a;--mut:#64748b;--pri:#0b63a8;--line:#e2e8f0;--soft:#f8fafc;--ok:#067647;--okb:#ecfdf3;--warn:#b54708;--warnb:#fffaeb;--bad:#b42318;--badb:#fef3f2;--prib:#eff8ff;--gray:#475467;--grayb:#f2f4f7}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1420;--card:#131f2d;--ink:#e8eef5;--mut:#94a3b8;--pri:#5eb0f0;--line:#243447;--soft:#182636;--ok:#6ce9a6;--okb:#0f2e22;--warn:#fec84b;--warnb:#33270b;--bad:#ff8a80;--badb:#3a1512;--prib:#10283d;--gray:#cbd5e1;--grayb:#1f2d3d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}
+.top{background:#0b2a46;color:#fff}.top .in{max-width:1180px;margin:auto;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand b{font-size:18px;letter-spacing:.5px}.brand span{margin-left:10px;opacity:.75;font-size:13px;padding-left:10px;border-left:1px solid rgba(255,255,255,.35)}
+.wrap{max-width:1180px;margin:auto;padding:20px}
+h2{margin:0 0 4px;font-size:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer}.stat.on{border-color:var(--pri);box-shadow:0 0 0 2px var(--prib)}
+.stat b{display:block;font-size:24px}
+input{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;max-width:100%}input[type=checkbox]{padding:0}
+button{padding:9px 16px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;font-weight:500;cursor:pointer}button:disabled{opacity:.6;cursor:default}
+button.o{background:none;color:var(--pri)}button.s{padding:5px 12px;font-size:13px}button.g1{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.f{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
+.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:760px}
+th{text-align:left;padding:10px;color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--okb);color:var(--ok)}.p-warn{background:var(--warnb);color:var(--warn)}.p-bad{background:var(--badb);color:var(--bad)}.p-pri{background:var(--prib);color:var(--pri)}.p-gray{background:var(--grayb);color:var(--gray)}
+.m{color:var(--mut)}.bad{color:var(--bad)}.ok{color:var(--ok)}.c-pri{color:var(--pri)}.c-warn{color:var(--warn)}.c-ok{color:var(--ok)}.c-bad{color:var(--bad)}
+.msg{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--soft)}
+:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+</style></head><body><div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');
+let rows=[],Q='',F='all',busy=false,note=null,clr=false;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const base=()=>location.href.replace(/staff\.html.*/,'index.html');
+const dt=d=>d?new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'';
+/* what staff see for each status */
+const ST={new:['Link sent - waiting for customer','p-warn'],info_needed:['More information requested','p-warn'],renewal:['Document renewal requested','p-warn'],
+ submitted:['Submitted - under review','p-pri'],accepted:['Completed','p-ok'],rejected:['Not accepted - ask admin','p-bad']};
+const stOf=r=>ST[r.status]||[r.status||'Link sent - waiting for customer','p-gray'];
+const WAIT=['new','info_needed','renewal'];
+const FL={all:()=>true,waiting:r=>WAIT.includes(r.status),submitted:r=>r.status=='submitted',accepted:r=>r.status=='accepted',rejected:r=>r.status=='rejected'};
+
+async function boot(){const{data:{session}}=await sb.auth.getSession();session?load():login()}
+function login(m=''){app.innerHTML=`<div class="card" style="max-width:380px;width:calc(100% - 32px);margin:90px auto"><h2 style="font-size:22px;margin-bottom:14px">Staff sign in</h2><div class="f" style="flex-direction:column;align-items:stretch"><input id="em" type="email" placeholder="Email" autocomplete="username"><input id="pw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key=='Enter')signin()"><button onclick="signin()">Sign in</button><span class="bad">${esc(m)}</span></div></div>`}
+async function signin(){const{error}=await sb.auth.signInWithPassword({email:em.value.trim(),password:pw.value});error?login('Wrong email or password'):load()}
+async function out(m){await sb.auth.signOut();login(m||'')}
+async function load(){
+ const{data:role}=await sb.rpc('my_role');
+ if(role!='staff'&&role!='admin')return out('This account does not have staff access.');
+ const{data,error}=await sb.rpc('staff_list');
+ if(error)return out(error.message);
+ rows=data||[];draw()}
+
+function draw(){
+ const g=i=>document.getElementById(i),sv=['xid','xnm','xem'].map(i=>g(i)?g(i).value:''),svc=g('xnl')?g('xnl').checked:false;
+ const q=Q.toLowerCase(),card=(k,l,c)=>`<div class="stat ${F==k?'on':''}" onclick="F='${k}';draw()"><span class="m">${l}</span><b class="${c||''}">${rows.filter(FL[k]).length}</b></div>`,
+ f=rows.filter(FL[F]).filter(r=>[r.legal_name,r.customer_id,r.email].join(' ').toLowerCase().includes(q));
+ app.innerHTML=`<div class="top"><div class="in"><div class="brand"><b>TRUE LINK</b><span>Staff - Existing customers</span></div><div class="f"><button class="g1 s" onclick="load()">Refresh</button><button class="g1 s" onclick="out()">Sign out</button></div></div></div>
+ <div class="wrap"><div class="stats">${card('all','All existing customers')}${card('waiting','Waiting for customer','c-warn')}${card('submitted','Submitted - under review','c-pri')}${card('accepted','Completed','c-ok')}${card('rejected','Not accepted','c-bad')}</div>
+ <div class="card"><h2>Send KYC update link</h2><p class="m" style="margin:0 0 12px">Enter the customer's ID and email. They receive an email with their personal KYC update link.</p>
+  <div class="f"><input id="xid" placeholder="Customer ID *" size="12"><input id="xnm" placeholder="Name (optional)" size="18"><input id="xem" type="email" placeholder="Customer email *" size="24"><label class="f m"><input type="checkbox" id="xnl"> No trade licence</label><button id="sendb" onclick="add()" ${busy?'disabled':''}>Send link</button></div>
+  ${note?`<div class="msg ${note.bad?'bad':'ok'}">${esc(note.t)}</div>`:''}</div>
+ <div class="card"><div class="f between"><h2>Existing customers <span class="m" style="font-weight:400">(${f.length})</span></h2><input id="q" placeholder="Search name, ID, email" size="30" value="${esc(Q)}" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)"></div>
+  <div class="tw"><table><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Last update</th><th></th></tr>
+  ${f.map(r=>{const[l,c]=stOf(r);return`<tr><td><b>${esc(r.customer_id)}</b></td><td>${esc(r.legal_name)||'<span class="m">-</span>'}</td><td>${esc(r.email)}</td><td><span class="pill ${c}">${esc(l)}</span></td><td class="m">${dt(r.created_at)}</td><td class="m">${dt(r.status_at||r.submitted_at)}</td><td>${(r.status||'new')=='new'?`<button class="o s" onclick="resend('${r.id}')">Resend link</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="m" style="padding:24px;text-align:center">No customers found.</td></tr>'}</table></div></div></div>`;
+ if(clr){clr=false}else{['xid','xnm','xem'].forEach((i,n)=>g(i).value=sv[n]);g('xnl').checked=svc}}
+
+async function sendMail(id){
+ const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,base:base()}});
+ let m=data&&data.error;
+ if(error){m=error.name=='FunctionsFetchError'?'Cannot reach the email service.':error.name=='FunctionsHttpError'?((await error.context.json().catch(()=>null))||{}).error||error.message:error.message}
+ return m||null}
+async function add(){
+ const v=i=>document.getElementById(i),cid=v('xid').value.trim().toUpperCase(),nm=v('xnm').value.trim(),em=v('xem').value.trim(),nl=v('xnl').checked;
+ if(!cid)return say('Enter the customer ID.',1);
+ if(!/^\S+@\S+\.\S+$/.test(em))return say('Enter a valid customer email.',1);
+ busy=true;say('Sending...');
+ const{data:id,error}=await sb.rpc('staff_add_existing',{cid,nm,em,nl});
+ if(error){busy=false;return say(error.message,1)}
+ const err=await sendMail(id);busy=false;
+ await load();
+ note=err?{t:'Customer '+cid+' was added, but the email was not sent: '+err+' Use "Resend link" in the list.',bad:1}:{t:'Link emailed to '+em+'.'};clr=true;draw()}
+async function resend(id){
+ const r=rows.find(x=>x.id==id);if(!r||!confirm('Email the link again to '+r.email+'?'))return;
+ say('Sending...');const err=await sendMail(id);
+ say(err?'The email was not sent: '+err:'Link emailed again to '+r.email+'.',!!err)}
+function say(t,bad){note={t,bad:!!bad};draw();window.scrollTo({top:0,behavior:'smooth'})}
+boot();
+</script></body></html>
