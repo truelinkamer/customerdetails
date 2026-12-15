@@ -63,7 +63,7 @@ function draw(){
   ${note?`<div class="msg ${note.bad?'bad':'ok'}">${esc(note.t)}</div>`:''}</div>
  <div class="card"><div class="f between"><h2>${esc(TT[F])} <span class="m" style="font-weight:400">(${f.length})</span></h2><div class="f"><button class="o s" onclick="csv()">Download this list (CSV)</button><input id="q" placeholder="Search name, ID, email" size="30" value="${esc(Q)}" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)"></div></div>
   <div class="tw"><table><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Last update</th><th></th></tr>
-  ${f.map(r=>{const[l,c]=stOf(r);return`<tr><td><b>${esc(r.customer_id)}</b></td><td>${esc(r.legal_name)||'<span class="m">-</span>'}</td><td>${esc(r.email)}</td><td><span class="pill ${c}">${esc(l)}</span></td><td class="m">${dt(r.created_at)}</td><td class="m">${dt(r.status_at||r.submitted_at)}</td><td>${(r.status||'new')=='new'?`<button class="o s" onclick="resend('${r.id}')">Resend link</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="m" style="padding:24px;text-align:center">No customers found.</td></tr>'}</table></div></div></div>`;
+  ${f.map(r=>{const[l,c]=stOf(r);return`<tr><td><b>${esc(r.customer_id)}</b></td><td>${esc(r.legal_name)||'<span class="m">-</span>'}</td><td>${esc(r.email)}</td><td><span class="pill ${c}">${esc(l)}</span></td><td class="m">${dt(r.created_at)}</td><td class="m">${dt(r.status_at||r.submitted_at)}</td><td>${(r.status||'new')=='new'?`<button class="o s" onclick="resend('${r.id}')">Resend link</button> <button class="o s" onclick="chg('${r.id}')">Change email</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="m" style="padding:24px;text-align:center">No customers found.</td></tr>'}</table></div></div></div>`;
  if(clr){clr=false}else{['xid','xnm','xem'].forEach((i,n)=>g(i).value=sv[n]);g('xnl').checked=svc}}
 
 function csv(){
@@ -87,6 +87,16 @@ async function add(){
  const err=await sendMail(id);busy=false;
  await load();
  note=err?{t:'Customer '+cid+' was added, but the email was not sent: '+err+' Use "Resend link" in the list.',bad:1}:{t:'Link emailed to '+em+'.'};clr=true;draw()}
+async function chg(id){
+ const r=rows.find(x=>x.id==id);if(!r)return;
+ const em=(prompt('New email address for '+(r.legal_name||r.customer_id)+':',r.email||'')||'').trim().toLowerCase();
+ if(!em||em==(r.email||'').toLowerCase())return;
+ if(!/^\S+@\S+\.\S+$/.test(em))return say('Enter a valid email address.',1);
+ say('Updating...');
+ const{error}=await sb.rpc('staff_change_email',{rid:id,em});
+ if(error)return say(error.message,1);
+ const err=await sendMail(id);await load();
+ say(err?'Email updated to '+em+', but the link was not sent: '+err+' Use "Resend link".':'Email updated. Link sent to '+em+'.',!!err)}
 async function resend(id){
  const r=rows.find(x=>x.id==id);if(!r||!confirm('Email the link again to '+r.email+'?'))return;
  say('Sending...');const err=await sendMail(id);
