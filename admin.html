@@ -213,7 +213,7 @@ async function act(id,s){if(s=='accepted'&&!(await setDisc(id)))return;
 async function chgMail(id){const r=rows.find(x=>x.id==id);if(!r)return;
  const v=(prompt('New email address for '+(r.legal_name||r.customer_id||'this customer')+':',r.email||'')||'').trim().toLowerCase();
  if(!v||v==(r.email||'').toLowerCase())return;if(!/^\S+@\S+\.\S+$/.test(v))return alert('Enter a valid email address.');
- const{error}=await sb.from('customers').update({email:v}).eq('id',id);if(error)return alert(error.message);
+ const{error}=await sb.from('customers').update({email:v,email_verified_at:null,otp_hash:null,otp_email:null}).eq('id',id);if(error)return alert(error.message);
  await load();await mail(id)}
 async function mail(id){let r=rows.find(x=>x.id==id);if(r.status=='accepted'&&!r.decl_path){await makeDecl(id);r=rows.find(x=>x.id==id)}
  const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,link:base()+'?t='+r.token}});let m=data&&data.error;
