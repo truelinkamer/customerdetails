@@ -36,7 +36,9 @@ async function init(){
  if(S=='info_needed'||S=='renewal'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
  if(needSvc()){step=0;D.svc=''}else if(inv.status=='new'&&inv.kind!='existing'&&inv.services)D.svc=inv.services;
- if(['new','info_needed','renewal'].includes(S))callOtp({eid:'state'}).then(r=>{if(r&&r.state&&r.state!=D.eidState){D.eidState=r.state;if(step==1){keep();render()}}}).catch(()=>{});
+ restoreP();
+ if(['new','info_needed','renewal'].includes(S))callOtp({otp:'state'}).then(r=>{if(!r||!r.ok)return;if(r.verified&&r.email){D.email=r.email;D.vEmail=low(r.email)}else{D.vEmail='';if(r.pending&&r.email){if(!D.email)D.email=r.email;if(low(D.email)==low(r.email))D.otpFor=low(r.email)}}if(step==1){keep();render()}}).catch(()=>{});
+ if(['new','info_needed','renewal'].includes(S))callOtp({eid:'state'}).then(r=>{if(r&&r.state&&r.state!=D.eidState){D.eidState=r.state;if(step==2){keep();render()}}}).catch(()=>{});
  render()}
 /* ---- read details from uploaded documents ---- */
 const load=s=>new Promise((r,j)=>{const e=document.createElement('script');e.src=s;e.onload=r;e.onerror=j;document.head.appendChild(e)});
@@ -120,16 +122,16 @@ async function pick(el,k){let f=el.files[0];if(!f)return;if(f.size>10485760){ale
  let g={};try{g=await extract(f,k)}catch(x){}
  keep();if(k=='tl'){D.tl_no='';D.tl_exp=''}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
  D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can request manual entry below.':'We could not read '+(!g.no&&!g.exp?'the licence number and expiry date':!g.no?'the licence number':'the expiry date')+' clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type '+(!g.no&&!g.exp?'them':'it')+' yourself.');
- if(step==1)render()}
+ if(step==2)render()}
 const low=v=>String(v||'').trim().toLowerCase();
 async function sha(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function vstat(){const e=$('vs');if(!e||!$('email'))return;const em=low($('email').value);
- e.innerHTML=D.vEmail&&D.vEmail===em?'<p style="color:var(--ok);margin:12px 0 0;font-weight:500">&#10003; Email verified</p>':`<p class="s" style="margin:12px 0 8px">Please verify your email address. We will send you a 6-digit code.</p><button class="o" onclick="sendOtp()">${D.otpFor===em?'Resend code':'Send verification code'}</button>${D.otpFor===em?`<label>Enter the code from your email</label><div style="display:flex;gap:10px"><input type="text" id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit"><button onclick="checkOtp()">Verify</button></div>`:''}`}
+ e.innerHTML=D.vEmail&&D.vEmail===em?'<p style="color:var(--ok);margin:12px 0 0;font-weight:500">&#10003; Email verified</p>':`<p class="s" style="margin:12px 0 8px">Please verify your email address. We will send you a 6-digit code.</p>${andTip()}<button class="o" onclick="sendOtp()">${D.otpFor===em?'Resend code':'Send verification code'}</button>${D.otpFor===em?`<label>Enter the code from your email</label><div style="display:flex;gap:10px"><input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" style="flex:1;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit"><button onclick="checkOtp()">Verify</button></div>`:''}`}
 async function callOtp(b){const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{token:T,...b}});return error?{error:'Could not reach the server. Please try again.'}:data}
 async function sendOtp(){keep();const em=low(D.email),m=$('e');m.style.color='var(--err)';if(!/^\S+@\S+\.\S+$/.test(em)){m.textContent='Enter a valid email address first.';return}
  m.textContent='Sending code…';const r=await callOtp({otp:'send',email:em});if(r&&r.ok){D.otpFor=em;m.style.color='var(--mut)';m.textContent='Code sent. Please check your inbox (and spam folder).';vstat()}else m.textContent=(r&&r.error)||'Could not send the code.'}
 async function checkOtp(){const m=$('e'),c=($('otp').value||'').trim();m.style.color='var(--err)';if(c.length!=6){m.textContent='Enter the 6-digit code.';return}
- const r=await callOtp({otp:'check',code:c});if(r&&r.ok){D.vEmail=low(D.email);m.textContent='';vstat()}else m.textContent=(r&&r.error)||'The code is not correct.'}
+ const r=await callOtp({otp:'check',code:c});if(r&&r.ok){D.vEmail=low(D.email),saveP();m.textContent='';vstat()}else m.textContent=(r&&r.error)||'The code is not correct.'}
 async function pickX(el){keep();for(const f of el.files)if(f.size<=10485760&&D.extra.length<5)D.extra.push(await stable(f).catch(()=>f));render()}
 const fn=k=>D.files[k]?esc(D.files[k].name):D.have[k]?'(already uploaded)':'';
 function chk(){const t=today();let bad=0;
@@ -151,13 +153,17 @@ async function eidAsk(){keep();const m=$('eidm');if(m)m.textContent='Sending…'
 async function eidCheck(){keep();const m=$('eidm');if(m)m.textContent='Checking…';const r=await callOtp({eid:'state'});
  if(r&&r.state){D.eidState=r.state;render();const q=$('eidm');if(q&&r.state=='pending')q.textContent='Not approved yet.'}else if(m)m.textContent=(r&&r.error)||'Could not check. Please try again.'}
 const inp=(id,l,t='text')=>t=='date'?((id=='tl_exp'?D.man.tl_exp:eidOpen())?`<label>${l}</label><input type="date" id="${id}" value="${esc(D[id])}" oninput="chk()" onchange="chk()"><small>We could not read this date from your document. Please enter it exactly as shown on the document.</small><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`):`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}${t=='email'?'vstat();':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
-function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(D.man.tl_exp&&$('tl_exp'))D.tl_exp=$('tl_exp').value;if(eidOpen()&&$('eid_exp'))D.eid_exp=$('eid_exp').value;if(inv&&inv.tl_none)D.nm=D.ow}
+function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(D.man.tl_exp&&$('tl_exp'))D.tl_exp=$('tl_exp').value;if(eidOpen()&&$('eid_exp'))D.eid_exp=$('eid_exp').value;if(inv&&inv.tl_none)D.nm=D.ow;saveP()}
+function saveP(){try{localStorage.setItem('tlp_'+T,JSON.stringify({nm:D.nm,ow:D.ow,mobile:D.mobile,email:D.email,trn:D.trn,cm:D.cm,svc:D.svc,vat:D.vat,vEmail:D.vEmail}))}catch(e){}}
+function restoreP(){try{const s=JSON.parse(localStorage.getItem('tlp_'+T)||'null');if(!s)return;for(const k of['nm','ow','mobile','trn','cm','svc'])if(s[k]&&!D[k])D[k]=s[k];if(s.vat&&D.vat===undefined)D.vat=s.vat;if(s.email&&!D.email)D.email=s.email;if(s.vEmail&&s.email&&low(D.email)==low(s.email))D.vEmail=s.vEmail}catch(e){}}
+const chromeUrl=()=>`intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
+const andTip=()=>/Android/i.test(navigator.userAgent)?`<p class="tip" style="margin:8px 0"><b>Tip:</b> the code arrives by email and shows in your phone's notification, so you can read it without leaving this page. If this page opened inside your email app, tap <b>&#8942;</b> (top right) and choose <b>Open in Chrome</b>, or <a href="${chromeUrl()}">tap here to open in Chrome</a>.</p>`:'';
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
 function render(){const nl=inv.tl_none;
  if(step==0)app.innerHTML=`<h1>What would you like to register for?</h1><p class="s">Choose one option to continue.</p>
  ${[['amer','AMER','Register for Amer services'],['tasheel','TASHEEL','Register for Tasheel services'],['both','AMER + TASHEEL','Register for both Amer and Tasheel']].map(([k,t,d])=>`<div class="opt ${D.svc==k?'on':''}" role="button" tabindex="0" onclick="D.svc='${k}';render()"><b>${t}</b><span>${d}</span></div>`).join('')}
  <div class="row"><span></span><button ${D.svc?'':'disabled'} onclick="go(1)">Next</button></div><div class="err" id="e"></div>`;
- if(step==1)app.innerHTML=`<h1>${ex()?'KYC update':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files first.':'Attach your files first.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
+ if(step==2)app.innerHTML=`<h1>${ex()?'KYC update':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files.':'Attach your files.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
  <p class="tip" style="margin:0 0 8px"><b>Note:</b> All documents must be valid. Expired documents cannot be accepted.</p>
  ${ex()?`<p class="tip" style="margin:0 0 8px">As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our customer records up to date. <b>Please submit your details by ${esc(CFG.deadline||'20 December 2026')}.</b></p>`:''}
  ${inv.customer_id?`<p class="tip" style="margin:0 0 8px">Customer ID: <b>${esc(inv.customer_id)}</b></p>`:''}
@@ -169,10 +175,10 @@ function render(){const nl=inv.tl_none;
  ${nl?inp('ow','Customer name (as on Emirates ID)'):inp('nm','Company / customer name')+inp('ow','Owner / Manager In-charge full name')}
  ${nl?'':tlNo()+inp('tl_exp','Trade licence expiry date','date')}
  ${eidNo()}${inp('eid_exp','Emirates ID expiry date','date')}${D.vat?inp('trn','TRN (Tax Registration Number)'):''}
- <div class="row">${needSvc()?'<button class="o" onclick="go(0)">Back</button>':'<span></span>'}<button id="nx" onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
- if(step==2)app.innerHTML=`<h1>Contact details</h1><p class="s">We will use these to reach you.</p>
+ <div class="row"><button class="o" onclick="go(1)">Back</button><button id="nx" onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
+ if(step==1)app.innerHTML=`<h1>Verify your email</h1><p class="s">Enter your mobile number and email address. We will email you a 6-digit code. If you leave this page to check your email, open your link again and enter the same code. It stays valid for 10 minutes.</p>
  ${inp('mobile','Mobile number','tel')}${inp('email','Email address','email')}<div id="vs"></div>
- <div class="row"><button class="o" onclick="go(1)">Back</button><button onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
+ <div class="row">${needSvc()?'<button class="o" onclick="go(0)">Back</button>':'<span></span>'}<button onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==3)app.innerHTML=`<h1>Review and confirm</h1>
  <div class="rv">${D.svc?`<span>Registering for</span><b>${SVL[D.svc]}</b>`:''}<span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner / Manager In-charge</span><b>${esc(D.ow)}</b>`}
  ${nl?'':`<span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b>`}
@@ -193,10 +199,10 @@ function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `${in
 function go(n){keep();const e=$('e');
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
-  if(step==1){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
+  if(step==2){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
    else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';else if(!inv.tl_none&&!/^[A-Z0-9][A-Z0-9\-\/.]{3,19}$/.test(D.tl_no))m='The trade licence number does not look correct. Please check it.';
    else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID. Its number and expiry date are read from the document.';else if(eidOpen()&&!/^784-?\d{4}-?\d{7}-?\d$/.test(D.eid_no||''))m='The Emirates ID number does not look correct. It should look like 784-XXXX-XXXXXXX-X.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
-  if(step==2){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
+  if(step==1){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
   if(m){e.textContent=m;return}}
  step=n;render()}
 const EMRE=/^\S+@\S+\.\S+$/,IS=`width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit`;
@@ -204,7 +210,7 @@ function emBox(){const e=$('em');if(!e)return;
  if(!D.chg){e.innerHTML=`<p class="s" style="margin:10px 0 0">Email: <b>${esc(D.email)}</b> <span style="color:var(--ok)">&#10003; verified</span> &nbsp;<a href="#" onclick="chgEm();return false">Change email</a></p>`;return}
  e.innerHTML=`<div class="rv" style="display:block;margin-top:12px"><label style="margin-top:0">New email address</label><input type="email" id="nem" value="${esc(D.nem||'')}" placeholder="name@example.com" style="${IS}">
  <div class="row" style="margin-top:10px"><button class="o" onclick="cnlEm()">Cancel</button><button id="rsb" class="o" onclick="sendNem()">${D.nemFor?'Resend code':'Send verification code'}</button></div>
- ${D.nemFor?`<label>Enter the code sent to ${esc(D.nemFor)}</label><div style="display:flex;gap:10px"><input type="text" id="notp" inputmode="numeric" maxlength="6" placeholder="6-digit code" style="flex:1;${IS}"><button onclick="verNem()">Verify</button></div>`:''}</div>`;rsTick()}
+ ${D.nemFor?`<label>Enter the code sent to ${esc(D.nemFor)}</label><div style="display:flex;gap:10px"><input type="text" id="notp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" style="flex:1;${IS}"><button onclick="verNem()">Verify</button></div>`:''}</div>`;rsTick()}
 function chgEm(){D.chg=true;D.nem='';D.nemFor='';D.rs=0;emBox();const m=$('e');if(m)m.textContent=''}
 function cnlEm(){D.chg=false;D.nemFor='';emBox();const m=$('e');if(m)m.textContent=''}
 function rsTick(){const b=$('rsb');if(!b||!D.nemFor)return;const n=Math.ceil(((D.rs||0)-Date.now())/1000);if(n>0){b.disabled=true;b.textContent='Resend code ('+n+'s)';setTimeout(rsTick,1000)}else{b.disabled=false;b.textContent='Resend code'}}
@@ -216,7 +222,7 @@ async function sendNem(){const em=low($('nem').value),m=$('e');m.style.color='va
  else{m.style.color='var(--err)';m.textContent=(r&&r.error)||'Could not send the code.'}}
 async function verNem(){const m=$('e'),c=($('notp').value||'').trim();m.style.color='var(--err)';if(c.length!=6){m.textContent='Enter the 6-digit code.';return}
  const r=await callOtp({otp:'check',code:c});
- if(r&&r.ok){D.email=D.nem;D.vEmail=low(D.nem);D.chg=false;D.nemFor='';render();const q=$('e');q.style.color='var(--ok)';q.textContent='Email address updated and verified.'}
+ if(r&&r.ok){D.email=D.nem;D.vEmail=low(D.nem);saveP();D.chg=false;D.nemFor='';render();const q=$('e');q.style.color='var(--ok)';q.textContent='Email address updated and verified.'}
  else m.textContent=(r&&r.error)||'The code is not correct.'}
 let STEP='';const UL={tl:'trade licence',eid:'Emirates ID copy',vat:'VAT certificate',sig:'signature',extra:'additional document'},isNet=m=>/fetch|network|load failed|timeout|abort/i.test(m||'');
 async function rawUp(path,f){const r=await fetch(`${CFG.url}/storage/v1/object/docs/${path}`,{method:'POST',headers:{apikey:CFG.key,Authorization:'Bearer '+CFG.key,'Content-Type':f.type||'application/octet-stream','x-upsert':'false'},body:await f.arrayBuffer()});
@@ -235,6 +241,7 @@ async function submit(){if(D.chg){$('e').style.color='var(--err)';$('e').textCon
  const xs=[];for(const f of D.extra)xs.push(await u1(f,'extra'));
  STEP='saving your details';const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_sig_path:p.sig||null,p_extra:xs});
  if(error)throw error;if(!data)throw{message:'This link was already used. If you have just submitted, your registration was already received.'};
+ try{localStorage.removeItem('tlp_'+T)}catch(e){}
  sha(en()+ar()+[D.nm,D.ow,D.eid_no,D.email].join('|')).then(h=>sb.functions.invoke(CFG.mail||'notify',{body:{token:T,hash:h}}));
  app.innerHTML=`<h1>Thank you</h1><p class="s">${ex()?'Your KYC update (documents and declaration) was received.':'Your documents and declaration were received.'} We will check it and email you the result.</p>`}
  catch(x){console.error(x);b.disabled=false;b.textContent='Submit';const g=x&&x.message||'',net=isNet(g),e=$('e');
