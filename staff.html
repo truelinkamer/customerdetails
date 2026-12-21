@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff</title>
 <style>
 :root{--bg:#f3f6fa;--card:#fff;--ink:#0f172a;--mut:#64748b;--pri:#0b63a8;--line:#e2e8f0;--soft:#f8fafc;--ok:#067647;--okb:#ecfdf3;--warn:#b54708;--warnb:#fffaeb;--bad:#b42318;--badb:#fef3f2;--prib:#eff8ff;--gray:#475467;--grayb:#f2f4f7}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1420;--card:#131f2d;--ink:#e8eef5;--mut:#94a3b8;--pri:#5eb0f0;--line:#243447;--soft:#182636;--ok:#6ce9a6;--okb:#0f2e22;--warn:#fec84b;--warnb:#33270b;--bad:#ff8a80;--badb:#3a1512;--prib:#10283d;--gray:#cbd5e1;--grayb:#1f2d3d}}
@@ -30,7 +30,7 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 const sb=supabase.createClient(CFG.url,CFG.key),app=document.getElementById('app');
 let rows=[],Q='',F='all',busy=false,note=null,clr=false;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const base=()=>location.href.replace(/staff\.html.*/,'index.html');
+const base=()=>location.origin+location.pathname.replace(/[^\/]*$/,'')+'index.html';
 const dt=d=>d?new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'';
 /* what staff see for each status */
 const ST={new:['Link sent - waiting for customer','p-warn'],info_needed:['More information requested','p-warn'],renewal:['Document renewal requested','p-warn'],

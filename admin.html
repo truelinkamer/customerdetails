@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
 <style>
 :root{--bg:#f3f6fa;--card:#fff;--ink:#0f172a;--mut:#64748b;--pri:#0b63a8;--line:#e2e8f0;--soft:#f8fafc;--ok:#067647;--okb:#ecfdf3;--warn:#b54708;--warnb:#fffaeb;--bad:#b42318;--badb:#fef3f2;--prib:#eff8ff;--gray:#475467;--grayb:#f2f4f7}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1420;--card:#131f2d;--ink:#e8eef5;--mut:#94a3b8;--pri:#5eb0f0;--line:#243447;--soft:#182636;--ok:#6ce9a6;--okb:#0f2e22;--warn:#fec84b;--warnb:#33270b;--bad:#ff8a80;--badb:#3a1512;--prib:#10283d;--gray:#cbd5e1;--grayb:#1f2d3d}}
@@ -39,7 +39,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const svOf=r=>r.kind=='existing'?'amer':(r.services||'amer'),SVL={amer:'AMER',tasheel:'TASHEEL',both:'AMER + TASHEEL'};
 const idText=r=>{const s=svOf(r),p=[];if(s!='tasheel'&&r.customer_id)p.push((s=='both'?'Amer ':'ID ')+r.customer_id);if(s!='amer'&&r.tasheel_id)p.push((s=='both'?'Tasheel ':'Tasheel ID ')+r.tasheel_id);return p.join(' · ')};
 const ST={new:['p-warn','Waiting for customer'],submitted:['p-pri','Needs review'],info_needed:['p-warn','More info requested'],renewal:['p-warn','Update requested (expiry)'],accepted:['p-ok','Accepted'],rejected:['p-bad','Rejected']};
-const st=r=>ST[r.status]||ST.new,base=()=>location.href.replace(/admin\.html.*/,'index.html');
+const st=r=>ST[r.status]||ST.new,base=()=>location.origin+location.pathname.replace(/[^\/]*$/,'')+'index.html';
 function badge(d){if(!d)return'';const n=Math.ceil((new Date(d)-new Date())/864e5),c=n<0?'p-bad':n<=60?'p-warn':'p-ok',x=n<0?`Expired ${-n}d ago`:n<=60?`${n} days left`:'Valid';return `<span class="m">${d}</span> <span class="pill ${c}">${x}</span>`}
 async function boot(){const{data:{session}}=await sb.auth.getSession();session?load():login()}
 function login(m=''){app.innerHTML=`<div class="card" style="max-width:380px;width:calc(100% - 32px);margin:90px auto"><h2 style="font-size:22px;margin-bottom:14px">Admin sign in</h2><div class="f" style="flex-direction:column;align-items:stretch"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><button onclick="signin()">Sign in</button><span class="bad">${m}</span></div></div>`}
