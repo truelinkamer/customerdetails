@@ -83,12 +83,21 @@ function drawer(r){const sv=svOf(r),s=st(r),sub=!!r.submitted_at,x=r.extra_paths
  ${['new','info_needed','renewal'].includes(r.status)?`<h3>Manual Emirates ID entry</h3><p class="m" style="margin:0 0 8px">${r.eid_manual_ok?'Allowed. The customer can now type the Emirates ID details.':r.eid_manual_req_at?'<b>Requested</b> '+new Date(r.eid_manual_req_at).toLocaleString('en-GB')+(r.eid_manual_reason?'. Reason: '+esc(r.eid_manual_reason):'.'):'Not requested. The customer can type the Emirates ID details only after you allow it.'}</p><button class="o s" onclick="eidAllow('${r.id}',${!r.eid_manual_ok})">${r.eid_manual_ok?'Revoke manual entry':'Allow manual entry'}</button>`:''}
  <h3>Link and email</h3><div class="f">${['new','info_needed','renewal'].includes(r.status)?`<button class="o s" onclick="cp('${base()}?t=${r.token}')">Copy link</button><button class="o s" onclick="showQR('${base()}?t=${r.token}','Registration QR code')">Show QR code</button>`:''}${r.status!='submitted'?`<button class="o s" onclick="mail('${r.id}')">Resend email</button><button class="o s" onclick="chgMail('${r.id}')">Change email</button>`:''}</div>
  <h3 class="bad">Danger zone</h3><button class="r o s" onclick="del('${r.id}')">Delete customer and files</button></aside></div>`}
+function dupMsg(r){const d=r.submitted_at||r.status_at,w=d?' on '+new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'',n=(r.legal_name||'This customer')+' (ID '+r.customer_id+')';
+ if(r.status=='accepted')return n+' is already registered. Their KYC was completed and accepted'+w+'. No new link is needed.\n\nThe record is now open. To ask for updated documents, use the options there.';
+ if(r.status=='submitted')return n+' has already submitted their KYC'+w+'. It is waiting for your review.\n\nThe record is now open.';
+ if(['new','info_needed','renewal'].includes(r.status))return 'A link was already sent to '+n+' and they have not finished yet.\n\nThe record is now open. Use "Resend email" there instead of creating a new link.';
+ if(r.status=='rejected')return n+' was not accepted earlier.\n\nThe record is now open.';
+ return n+' already exists. The record is now open.'}
 async function add(kind,qr){const x=kind=='existing',g=i=>document.getElementById(i),email=(g(x?'xem':'nem').value||'').trim(),nl=g(x?'xnl':'nnl').checked,
  cid=x?g('xid').value.trim().toUpperCase():null,nm=x?g('xnm').value.trim().toUpperCase():null;
  if((!qr||email)&&!/^\S+@\S+\.\S+$/.test(email))return alert('Enter a valid customer email.');
  const sv=x?'':g('nsv').value;if(!x&&!qr&&!sv)return alert('Select the service first: AMER, TASHEEL or AMER + TASHEEL.');
  if(x&&!cid)return alert('Enter the customer ID.');
- if(x&&rows.some(r=>r.customer_id==cid))return alert('This customer ID already exists.');
+ if(x){const dup=rows.find(r=>(r.customer_id||'').toUpperCase()==cid);
+  if(dup){alert(dupMsg(dup));sel=dup.id;draw();return}
+  const em2=rows.find(r=>(r.email||'').toLowerCase()==email.toLowerCase());
+  if(em2&&!confirm('This email address is already used by another customer record ('+(em2.legal_name||em2.customer_id||'no name')+', '+st(em2)[1]+').\n\nCreate a new link anyway?'))return}
  const{data,error}=await sb.from('customers').insert({tl_none:nl,email:email||null,kind,customer_id:cid,legal_name:nm||null,...(sv?{services:sv}:{})}).select().single();
  if(error)return alert(error.message);await load();const link=base()+'?t='+data.token;
  if(qr)return showQR(link,'Registration QR code');

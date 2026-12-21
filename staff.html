@@ -77,10 +77,20 @@ async function sendMail(id){
  let m=data&&data.error;
  if(error){m=error.name=='FunctionsFetchError'?'Cannot reach the email service.':error.name=='FunctionsHttpError'?((await error.context.json().catch(()=>null))||{}).error||error.message:error.message}
  return m||null}
+function dupText(cid,m){const d=m.submitted_at||m.status_at,w=d?' on '+dt(d):'';
+ if(m.status=='accepted')return 'Customer '+cid+' is already registered. Their KYC was completed and accepted'+w+'. No new link is needed.';
+ if(m.status=='submitted')return 'Customer '+cid+' has already submitted their KYC'+w+'. It is waiting for review. No new link is needed.';
+ if(['new','info_needed','renewal'].includes(m.status))return 'A link was already sent for customer '+cid+' and they have not finished yet. Use "Resend link" in the list below.';
+ if(m.status=='rejected')return 'Customer '+cid+' was not accepted earlier. Please ask the admin before sending a new link.';
+ return 'Customer '+cid+' already exists in the system.'}
 async function add(){
  const v=i=>document.getElementById(i),cid=v('xid').value.trim().toUpperCase(),nm=v('xnm').value.trim(),em=v('xem').value.trim(),nl=v('xnl').checked;
  if(!cid)return say('Enter the customer ID.',1);
  if(!/^\S+@\S+\.\S+$/.test(em))return say('Enter a valid customer email.',1);
+ const{data:ck,error:ce}=await sb.rpc('staff_check_existing',{cid,em});
+ if(!ce&&ck){const idm=ck.find(x=>x.match=='id'),emm=ck.find(x=>x.match=='email');
+  if(idm)return say(dupText(cid,idm),1);
+  if(emm&&!confirm('This email address is already used by another customer record ('+stOf(emm)[0]+').\n\nSend a new link anyway?'))return say('Cancelled. No link was sent.')}
  busy=true;say('Sending...');
  const{data:id,error}=await sb.rpc('staff_add_existing',{cid,nm,em,nl});
  if(error){busy=false;return say(error.message,1)}
