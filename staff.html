@@ -15,7 +15,7 @@ input{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background
 button{padding:9px 16px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;font-weight:500;cursor:pointer}button:disabled{opacity:.6;cursor:default}
 button.o{background:none;color:var(--pri)}button.s{padding:5px 12px;font-size:13px}button.g1{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
 .f{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}
-.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:760px}
+.tw{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:900px}
 th{text-align:left;padding:10px;color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--line)}
 td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
@@ -62,8 +62,8 @@ function draw(){
   <div class="f"><input id="xid" placeholder="Customer ID *" size="12"><input id="xnm" placeholder="Name (optional)" size="18"><input id="xem" type="email" placeholder="Customer email *" size="24"><label class="f m"><input type="checkbox" id="xnl"> No trade licence</label><button id="sendb" onclick="add()" ${busy?'disabled':''}>Send link</button></div>
   ${note?`<div class="msg ${note.bad?'bad':'ok'}">${esc(note.t)}</div>`:''}</div>
  <div class="card"><div class="f between"><h2>${esc(TT[F])} <span class="m" style="font-weight:400">(${f.length})</span></h2><div class="f"><button class="o s" onclick="csv()">Download this list (CSV)</button><input id="q" placeholder="Search name, ID, email" size="30" value="${esc(Q)}" oninput="Q=this.value;draw();const i=document.getElementById('q');i.focus();i.setSelectionRange(Q.length,Q.length)"></div></div>
-  <div class="tw"><table><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Last update</th><th></th></tr>
-  ${f.map(r=>{const[l,c]=stOf(r);return`<tr><td><b>${esc(r.customer_id)}</b></td><td>${esc(r.legal_name)||'<span class="m">-</span>'}</td><td>${esc(r.email)}</td><td><span class="pill ${c}">${esc(l)}</span></td><td class="m">${dt(r.created_at)}</td><td class="m">${dt(r.status_at||r.submitted_at)}</td><td>${(r.status||'new')=='new'?`<button class="o s" onclick="resend('${r.id}')">Resend link</button> <button class="o s" onclick="chg('${r.id}')">Change email</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="m" style="padding:24px;text-align:center">No customers found.</td></tr>'}</table></div></div></div>`;
+  <div class="tw"><table><tr><th>Customer ID</th><th>Name</th><th>Email</th><th>Status</th><th>Trade licence</th><th>Added</th><th>Last update</th><th></th></tr>
+  ${f.map(r=>{const[l,c]=stOf(r);return`<tr><td><b>${esc(r.customer_id)}</b></td><td>${esc(r.legal_name)||'<span class="m">-</span>'}</td><td>${esc(r.email)}</td><td><span class="pill ${c}">${esc(l)}</span></td><td>${r.tl_none?'<span class="pill p-gray">Not required</span>':'<span class="m">Required</span>'}</td><td class="m">${dt(r.created_at)}</td><td class="m">${dt(r.status_at||r.submitted_at)}</td><td>${(r.status||'new')=='new'?`<div class="f" style="gap:6px"><button class="o s" onclick="resend('${r.id}')">Resend link</button><button class="o s" onclick="copyLink('${r.id}')">Copy link</button><button class="o s" onclick="chg('${r.id}')">Change email</button><button class="o s" onclick="tlToggle('${r.id}')">${r.tl_none?'Require licence':'No licence'}</button></div>`:''}</td></tr>`}).join('')||'<tr><td colspan="8" class="m" style="padding:24px;text-align:center">No customers found.</td></tr>'}</table></div></div></div>`;
  if(clr){clr=false}else{['xid','xnm','xem'].forEach((i,n)=>g(i).value=sv[n]);g('xnl').checked=svc}}
 
 function csv(){
@@ -87,6 +87,17 @@ async function add(){
  const err=await sendMail(id);busy=false;
  await load();
  note=err?{t:'Customer '+cid+' was added, but the email was not sent: '+err+' Use "Resend link" in the list.',bad:1}:{t:'Link emailed to '+em+'.'};clr=true;draw()}
+async function copyLink(id){
+ const{data:t,error}=await sb.rpc('staff_link',{rid:id});if(error||!t)return say(error?error.message:'Link not available.',1);
+ const link=base()+'?t='+t;
+ try{await navigator.clipboard.writeText(link);say('Link copied. You can paste it into WhatsApp or an email.')}catch(e){prompt('Copy this link:',link)}}
+async function tlToggle(id){
+ const r=rows.find(x=>x.id==id);if(!r)return;const nl=!r.tl_none;
+ if(!confirm(nl?'Mark this customer as having NO trade licence? They will not be asked to upload one.':'Ask this customer for a trade licence again?'))return;
+ say('Updating...');const{error}=await sb.rpc('staff_set_no_licence',{rid:id,nl});if(error)return say(error.message,1);
+ await load();
+ if(confirm('Updated. Send the link again to '+r.email+' now?')){const err=await sendMail(id);say(err?'Updated, but the email was not sent: '+err:'Updated. Link emailed again to '+r.email+'.',!!err)}
+ else say('Updated. Use "Resend link" when you are ready.')}
 async function chg(id){
  const r=rows.find(x=>x.id==id);if(!r)return;
  const em=(prompt('New email address for '+(r.legal_name||r.customer_id)+':',r.email||'')||'').trim().toLowerCase();
