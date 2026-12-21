@@ -76,10 +76,12 @@ function drawer(r){const sv=svOf(r),s=st(r),sub=!!r.submitted_at,x=r.extra_paths
  ${r.admin_note?`<div class="note">${esc(r.admin_note)}</div>`:''}${r.dup_note?`<div class="note" style="background:var(--badb);color:var(--bad)"><b>Possible duplicate:</b> ${esc(r.dup_note)}</div>`:''}
  <h3>${sv=='both'?'Customer IDs':'Customer ID'}</h3><div class="f">${sv!='tasheel'?`<label class="m">${sv=='both'?'Amer ID':'Customer ID'}<br><input id="cid" value="${esc(r.customer_id)}" placeholder="Enter ID" onchange="setId('${r.id}',this.value)"></label>`:''}${sv!='amer'?`<label class="m">Tasheel ID<br><input id="tid" value="${esc(r.tasheel_id)}" placeholder="Enter Tasheel ID" onchange="setTid('${r.id}',this.value)"></label>`:''}</div>
  ${r.kind!='existing'&&sv!='tasheel'?discBlock(r):''}${r.kind!='existing'&&sv!='amer'?commBlock(r):''}
- <h3>Details</h3><div class="kv">${kv('Registering for',r.kind=='existing'?'KYC update of existing record':(SVL[r.services]||'Not chosen yet'))}${kv('Owner / Manager In-charge',esc(r.owner_name))}${r.customer_comments?kv('Customer comments',esc(r.customer_comments)):''}${kv('Trade licence',r.tl_none?'No trade licence':esc(r.tl_no)+(r.tl_expiry?'<br>'+badge(r.tl_expiry)+(r.man_tl?' <span class="pill p-warn">Typed by customer - please verify</span>':''):''))}${kv('Emirates ID',esc(r.eid_no)+(r.eid_expiry?'<br>'+badge(r.eid_expiry)+(r.man_eid?' <span class="pill p-warn">Typed by customer - please verify</span>':''):''))}${kv('VAT TRN',esc(r.trn))}${kv('Mobile',esc(r.mobile))}${kv('Email',esc(r.email))}${kv('Declaration',sub?'Accepted online (tick and confirm)':'')}${kv('Submitted',sub?new Date(r.agreed_at).toLocaleString('en-GB'):'')}${kv('Email verified',r.email_verified_at?'Yes, by one-time code<br><span class="m">'+new Date(r.email_verified_at).toLocaleString('en-GB')+'</span>':'')}${kv('IP address',esc(r.sign_ip))}${kv('Device',esc(dev(r.sign_ua)))}${kv('Fingerprint',r.decl_hash?'<span style="font-family:monospace;font-size:12px">'+esc(r.decl_hash.slice(0,24))+'…</span>':'')}</div>
+ <h3>Details</h3><div class="kv">${kv('Registering for',r.kind=='existing'?'KYC update of existing record':(SVL[r.services]||'Not chosen yet'))}${kv('Company name',esc(r.legal_name)+cb(r,'nm',r.legal_name))}${kv('Owner / Manager In-charge',esc(r.owner_name))}${r.customer_comments?kv('Customer comments',esc(r.customer_comments)):''}${kv('Trade licence',r.tl_none?'No trade licence':esc(r.tl_no)+(r.tl_expiry?'<br>'+badge(r.tl_expiry)+(r.man_tl?' <span class="pill p-warn">Typed by customer - please verify</span>':''):''))}${kv('Emirates ID',esc(r.eid_no)+cb(r,'eid',r.eid_no)+(r.eid_expiry?'<br>'+badge(r.eid_expiry)+(r.man_eid?' <span class="pill p-warn">Typed by customer - please verify</span>':''):''))}${kv('VAT TRN',esc(r.trn)+cb(r,'trn',r.trn))}${kv('Mobile',esc(r.mobile)+cb(r,'mob',r.mobile))}${kv('Email',esc(r.email)+cb(r,'em',r.email))}${kv('Declaration',sub?'Accepted online (tick and confirm)':'')}${kv('Submitted',sub?new Date(r.agreed_at).toLocaleString('en-GB'):'')}${kv('Email verified',r.email_verified_at?'Yes, by one-time code<br><span class="m">'+new Date(r.email_verified_at).toLocaleString('en-GB')+'</span>':'')}${kv('IP address',esc(r.sign_ip))}${kv('Device',esc(dev(r.sign_ua)))}${kv('Fingerprint',r.decl_hash?'<span style="font-family:monospace;font-size:12px">'+esc(r.decl_hash.slice(0,24))+'…</span>':'')}</div>
  ${sub?`<h3>Documents</h3><div class="f">${V(r.tl_path,'Trade licence')}${V(r.eid_path,'Emirates ID')}${V(r.vat_path,'VAT certificate')}${V(r.decl_path,'Declaration PDF')}${V(r.sig_path,'Signed copy (old)')}${x.map((p,i)=>V(p,'Extra '+(i+1))).join('')}</div>
  <div class="f" style="margin-top:10px"><button class="o s" onclick="decl('${r.id}')">Declaration record</button><button class="o s" onclick="zip('${r.id}')">Download ZIP</button>${r.status=='accepted'?`<button class="o s" onclick="makeDecl('${r.id}').then(ok=>ok&&alert('Declaration PDF created. Click Resend email to send it to the customer.'))">Regenerate PDF</button>`:''}</div>
  <h3>Decision</h3><div class="f"><button class="g" onclick="act('${r.id}','accepted')">Accept</button><button class="i" onclick="act('${r.id}','info_needed')">More info</button><button class="r" onclick="act('${r.id}','rejected')">Reject</button></div>`:`<h3>Options</h3><label class="f m"><input type="checkbox" ${r.tl_none?'checked':''} onchange="setNone('${r.id}',this.checked)"> Customer has no trade licence</label>`}
+ <h3>Account name</h3><div class="f" style="gap:10px;align-items:flex-end"><label class="m">Name<br><input id="nmv" value="${esc(r.legal_name||'')}" style="width:250px"></label><label class="m">As per<br><select id="nms"><option value="tl" ${r.tl_none?'':'selected'}>Trade Licence</option><option value="eid" ${r.tl_none?'selected':''}>Emirates ID</option></select></label></div>
+ <div class="f" style="margin-top:8px"><button class="o s" onclick="saveName('${r.id}',false)">Save name</button><button class="s" onclick="saveName('${r.id}',true)" ${r.email?'':'disabled'}>Save and inform customer</button></div>
  ${['new','info_needed','renewal'].includes(r.status)?`<h3>Manual Emirates ID entry</h3><p class="m" style="margin:0 0 8px">${r.eid_manual_ok?'Allowed. The customer can now type the Emirates ID details.':r.eid_manual_req_at?'<b>Requested</b> '+new Date(r.eid_manual_req_at).toLocaleString('en-GB')+(r.eid_manual_reason?'. Reason: '+esc(r.eid_manual_reason):'.'):'Not requested. The customer can type the Emirates ID details only after you allow it.'}</p><button class="o s" onclick="eidAllow('${r.id}',${!r.eid_manual_ok})">${r.eid_manual_ok?'Revoke manual entry':'Allow manual entry'}</button>`:''}
  <h3>Link and email</h3><div class="f">${['new','info_needed','renewal'].includes(r.status)?`<button class="o s" onclick="cp('${base()}?t=${r.token}')">Copy link</button><button class="o s" onclick="showQR('${base()}?t=${r.token}','Registration QR code')">Show QR code</button>`:''}${r.status!='submitted'?`<button class="o s" onclick="mail('${r.id}')">Resend email</button><button class="o s" onclick="chgMail('${r.id}')">Change email</button>`:''}</div>
  <h3 class="bad">Danger zone</h3><button class="r o s" onclick="del('${r.id}')">Delete customer and files</button></aside></div>`}
@@ -212,20 +214,47 @@ async function setDisc(id){const r=rows.find(x=>x.id==id),d=i=>document.getEleme
  const{error}=await sb.from('customers').update(v).eq('id',id);if(error){alert(error.message);return false}Object.assign(r,v);return true}
 async function setTid(id,v){await sb.from('customers').update({tasheel_id:v.trim().toUpperCase()||null}).eq('id',id);await load()}
 async function act(id,s){if(s=='accepted'&&!(await setDisc(id)))return;
- const r=rows.find(x=>x.id==id);let cid=r.customer_id,tid=r.tasheel_id,note=null;const sv=svOf(r);
+ const r=rows.find(x=>x.id==id);let cid=r.customer_id,tid=r.tasheel_id,note=null,nameInfo=null;const sv=svOf(r);
  if(s=='accepted'){if(sv!='tasheel'&&!cid){cid=(prompt('Enter the '+(sv=='both'?'Amer ':'')+'customer ID for '+r.legal_name)||'').trim().toUpperCase();if(!cid)return}
-  if(sv!='amer'&&!tid){tid=(prompt('Enter the Tasheel customer ID for '+r.legal_name)||'').trim().toUpperCase();if(!tid)return}}
+  if(sv!='amer'&&!tid){tid=(prompt('Enter the Tasheel customer ID for '+r.legal_name)||'').trim().toUpperCase();if(!tid)return}
+  nameInfo=await nameStep(r);if(!nameInfo)return}
  if(s=='rejected'){note=(prompt('Reason for rejection (sent to the customer):')||'').trim();if(!note)return}
  if(s=='info_needed'){note=(prompt('What more is needed? (sent to the customer):')||'').trim();if(!note)return}
- const{error}=await sb.from('customers').update({status:s,customer_id:cid,tasheel_id:tid,admin_note:note,status_at:new Date().toISOString()}).eq('id',id);
- if(error)return alert(error.message);await load();if(s=='accepted')await makeDecl(id);await mail(id)}
+ const{error}=await sb.from('customers').update({status:s,customer_id:cid,tasheel_id:tid,admin_note:note,status_at:new Date().toISOString(),...(nameInfo&&nameInfo.name!=(r.legal_name||'')?{legal_name:nameInfo.name}:{})}).eq('id',id);
+ if(error)return alert(error.message);const oldName=r.legal_name||'';await load();if(s=='accepted')await makeDecl(id);await mail(id,nameInfo&&nameInfo.inform?{old:oldName,source:nameInfo.src}:undefined)}
+async function saveName(id,inform){const r=rows.find(x=>x.id==id),d=i=>document.getElementById(i);if(!r)return;
+ const v=d('nmv').value.trim().toUpperCase(),src=d('nms').value,old=r.legal_name||'';
+ if(!v)return alert('Enter the name.');
+ if(v==old&&!inform)return alert('The name has not changed.');
+ if(inform&&!r.email)return alert('This customer has no email address.');
+ if(v!=old){const{error}=await sb.from('customers').update({legal_name:v}).eq('id',id);if(error)return alert(error.message);await load()}
+ if(!inform)return alert('Name saved.');
+ if(v==old&&!confirm('The name has not changed. Send the notice anyway?'))return;
+ const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,type:'name_change',old,source:src}});let m=data&&data.error;
+ if(error){m=error.name=='FunctionsHttpError'?((await error.context.json().catch(()=>null))||{}).error||error.message:error.message}
+ alert(m?'The name was saved, but the email was not sent: '+m:'Name saved. Email sent to '+r.email)}
+function nameStep(r){return new Promise(res=>{const o=document.createElement('div');o.className='ov';o.style.cssText='justify-content:center;align-items:center';
+ o.innerHTML=`<div class="card" style="max-width:430px;margin:0"><h2>Confirm account name</h2><p class="m" style="margin:0 0 12px">Check the name against the ${r.tl_none?'Emirates ID':'Trade Licence'} before accepting. Change it if it is different.</p>
+ <label class="m">Account name<br><input id="ns_n" value="${esc(r.legal_name||'')}" style="width:100%"></label>
+ <label class="m" style="display:block;margin-top:10px">Name as per<br><select id="ns_s"><option value="tl" ${r.tl_none?'':'selected'}>Trade Licence</option><option value="eid" ${r.tl_none?'selected':''}>Emirates ID</option></select></label>
+ <label class="f" style="margin-top:12px;gap:8px;align-items:flex-start"><input type="checkbox" id="ns_i" ${r.email?'':'disabled'}> <span>Tell the customer about the account name in the approval email</span></label>
+ <div class="f" style="justify-content:flex-end;margin-top:16px"><button class="o s" id="ns_c">Cancel</button><button class="s" id="ns_ok">Accept customer</button></div></div>`;
+ document.body.appendChild(o);const q=i=>o.querySelector('#'+i);
+ q('ns_n').oninput=()=>{if(q('ns_n').value.trim().toUpperCase()!=(r.legal_name||'')&&!q('ns_i').disabled)q('ns_i').checked=true};
+ q('ns_c').onclick=()=>{o.remove();res(null)};
+ q('ns_ok').onclick=()=>{const name=q('ns_n').value.trim().toUpperCase();if(!name)return alert('Enter the account name.');o.remove();res({name,src:q('ns_s').value,inform:q('ns_i').checked})}})}
+const cb=(r,k,v)=>v?` <button class="o s" style="margin-left:8px;padding:2px 10px" onclick="cpf(this,'${r.id}','${k}')">Copy</button>`:'';
+function cpf(btn,id,k){const r=rows.find(x=>x.id==id);if(!r)return;
+ const v={nm:r.legal_name,eid:String(r.eid_no||'').replace(/[-\s]/g,''),trn:r.trn,mob:r.mobile,em:r.email}[k];if(!v)return;
+ const ok=()=>{const t=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=t,1200)};
+ (navigator.clipboard?navigator.clipboard.writeText(String(v)):Promise.reject()).then(ok).catch(()=>prompt('Copy this:',String(v)))}
 async function chgMail(id){const r=rows.find(x=>x.id==id);if(!r)return;
  const v=(prompt('New email address for '+(r.legal_name||r.customer_id||'this customer')+':',r.email||'')||'').trim().toLowerCase();
  if(!v||v==(r.email||'').toLowerCase())return;if(!/^\S+@\S+\.\S+$/.test(v))return alert('Enter a valid email address.');
  const{error}=await sb.from('customers').update({email:v,email_verified_at:null,otp_hash:null,otp_email:null}).eq('id',id);if(error)return alert(error.message);
  await load();await mail(id)}
-async function mail(id){let r=rows.find(x=>x.id==id);if(r.status=='accepted'&&!r.decl_path){await makeDecl(id);r=rows.find(x=>x.id==id)}
- const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,link:base()+'?t='+r.token}});let m=data&&data.error;
+async function mail(id,extra){let r=rows.find(x=>x.id==id);if(r.status=='accepted'&&!r.decl_path){await makeDecl(id);r=rows.find(x=>x.id==id)}
+ const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{id,link:base()+'?t='+r.token,...(extra||{})}});let m=data&&data.error;
  if(error){m=error.name=='FunctionsFetchError'?'Cannot reach the "'+(CFG.mail||'notify')+'" function. Check its name in config.js matches Supabase and that Verify JWT is switched off.':error.name=='FunctionsHttpError'?((await error.context.json().catch(()=>null))||{}).error||error.message:error.message}
  alert(m?'The email was not sent: '+m:'Email sent to '+r.email)}
 const dev=ua=>{if(!ua)return'';const os=(/Windows/.test(ua)&&'Windows')||(/Android/.test(ua)&&'Android')||(/iPhone|iPad/.test(ua)&&'iOS')||(/Mac OS X/.test(ua)&&'macOS')||(/Linux/.test(ua)&&'Linux')||'Unknown',br=(/Edg\//.test(ua)&&'Edge')||(/OPR\//.test(ua)&&'Opera')||(/Chrome\//.test(ua)&&'Chrome')||(/Firefox\//.test(ua)&&'Firefox')||(/Safari\//.test(ua)&&'Safari')||'Browser';return os+' · '+br};
