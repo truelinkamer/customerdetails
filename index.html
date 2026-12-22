@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Customer Registration</title>
 <style>
 :root{--bg:#dfeaf5;--card:#fff;--ink:#101828;--mut:#667085;--pri:#0b63a8;--line:#c9d6e4;--soft:#f4f8fc;--err:#b42318}
@@ -177,7 +177,7 @@ function render(){const nl=inv.tl_none;
  ${eidNo()}${inp('eid_exp','Emirates ID expiry date','date')}${D.vat?inp('trn','TRN (Tax Registration Number)'):''}
  <div class="row"><button class="o" onclick="go(1)">Back</button><button id="nx" onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
  if(step==1)app.innerHTML=`<h1>Verify your email</h1><p class="s">Enter your mobile number and email address. We will email you a 6-digit code. If you leave this page to check your email, open your link again and enter the same code. It stays valid for 10 minutes.</p>
- ${inp('mobile','Mobile number','tel')}${inp('email','Email address','email')}<div id="vs"></div>
+ ${`<label>Mobile number</label><input type="tel" id="mobile" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="05XXXXXXXX" value="${esc(D.mobile)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10);chk()"><small>10 digits, starting with 05.</small>`}${inp('email','Email address','email')}<div id="vs"></div>
  <div class="row">${needSvc()?'<button class="o" onclick="go(0)">Back</button>':'<span></span>'}<button onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==3)app.innerHTML=`<h1>Review and confirm</h1>
  <div class="rv">${D.svc?`<span>Registering for</span><b>${SVL[D.svc]}</b>`:''}<span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner / Manager In-charge</span><b>${esc(D.ow)}</b>`}
@@ -202,7 +202,7 @@ function go(n){keep();const e=$('e');
   if(step==2){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
    else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';else if(!inv.tl_none&&!/^[A-Z0-9][A-Z0-9\-\/.]{3,19}$/.test(D.tl_no))m='The trade licence number does not look correct. Please check it.';
    else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID. Its number and expiry date are read from the document.';else if(eidOpen()&&!/^784-?\d{4}-?\d{7}-?\d$/.test(D.eid_no||''))m='The Emirates ID number does not look correct. It should look like 784-XXXX-XXXXXXX-X.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
-  if(step==1){if(!/^\+?[0-9 ]{9,15}$/.test(D.mobile||''))m='Enter a valid mobile number.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
+  if(step==1){if(!/^05\d{8}$/.test(D.mobile||''))m='Enter a valid mobile number: 10 digits, starting with 05.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
   if(m){e.textContent=m;return}}
  step=n;render()}
 const EMRE=/^\S+@\S+\.\S+$/,IS=`width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit`;
