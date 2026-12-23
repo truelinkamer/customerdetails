@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Register with True Link</title>
 <style>
 :root{--bg:#dfeaf5;--card:#fff;--ink:#101828;--mut:#667085;--pri:#0b63a8;--line:#c9d6e4;--err:#b42318;--ok:#067647}
@@ -16,7 +16,7 @@ button:disabled{opacity:.5}.msg{margin-top:16px}.err{color:var(--err)}.ok{color:
 <div class="bd" id="bd"><h1>Create your account</h1><p class="s">Enter your email address. We will send you a personal link to complete your registration.</p>
 <label for="em">Email address</label><input id="em" type="email" autocomplete="email" placeholder="name@company.com">
 <input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-<label class="ck"><input type="checkbox" id="nl"> I do not have a trade licence</label>
+<label for="ty">I am registering as</label><select id="ty" style="width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:10px;font:inherit;background:#fff;margin-bottom:6px"><option value="0">A company</option><option value="1">An individual / PRO</option></select>
 <button id="go" onclick="send()">Send me the link</button><div class="msg err" id="m"></div></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script><script src="config.js"></script>
 <script>
@@ -24,7 +24,7 @@ const sb=supabase.createClient(CFG.url,CFG.key),$=i=>document.getElementById(i);
 async function send(){const email=$('em').value.trim(),m=$('m');m.textContent='';
  if(!/^\S+@\S+\.\S+$/.test(email)){m.textContent='Please enter a valid email address.';return}
  const b=$('go');b.disabled=true;b.textContent='Sending…';
- const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{signup:true,email,tl_none:$('nl').checked,hp:$('hp').value}});
+ const{data,error}=await sb.functions.invoke(CFG.mail||'notify',{body:{signup:true,email,tl_none:$('ty').value=='1',hp:$('hp').value}});
  if(error||!data||data.error){b.disabled=false;b.textContent='Send me the link';m.textContent=(data&&data.error)||'Sorry, something went wrong. Please try again.';return}
  $('bd').innerHTML=`<h1>Check your email</h1><p class="s">If this address can be registered, we have sent your link to <b>${email.replace(/[&<>"]/g,'')}</b>. It can take a minute. Please also check your spam folder.</p>`}
 </script></body></html>

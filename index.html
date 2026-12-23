@@ -25,7 +25,16 @@ const sb=supabase.createClient(CFG.url,CFG.key),$=id=>document.getElementById(id
 const app=$('app'),D={files:{},note:{},have:{},extra:[],man:{}},RAW={},DBG=new URLSearchParams(location.search).has('debug');let inv,step=1;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
-async function init(){
+const MODE=new URLSearchParams(location.search).get('m');
+async function einvMode(){app.innerHTML='<p class="s" style="text-align:center;margin-top:40px">Loading…</p>';
+ const r=await callOtp({einv:'get'});
+ if(!r||!r.ok){app.innerHTML='<h1>Link not available</h1><p class="s">'+esc((r&&r.error)||'This link is not active. Please contact us.')+'</p>';return}
+ inv={tl_none:false,status:'accepted'};if(r.einv&&Object.keys(r.einv).length)D.ei=r.einv;step=3;render()}
+async function eiSubmit(){const m=eiCheck(),e=$('e');if(m){e.textContent=m;return}
+ const b=$('eis');b.disabled=true;b.textContent='Sending…';const r=await callOtp({einv:'save',d:E()});
+ if(r&&r.ok){try{localStorage.removeItem('tlp_'+T)}catch(x){}app.innerHTML='<h1>Thank you</h1><p class="s">We received your e-invoicing details. You do not need to do anything else.</p>'}
+ else{b.disabled=false;b.textContent='Submit details';e.textContent=(r&&r.error)||'Could not save. Please try again.'}}
+async function init(){if(MODE=='einv')return einvMode();
  if(!T)return app.innerHTML='<h1>Invalid link</h1><p class="s">Please use the link we sent you.</p>';
  const{data}=await sb.rpc('get_invite',{t:T});inv=data&&data[0];
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
@@ -219,7 +228,7 @@ function eiStep(){const e=E(),co=!inv.tl_none,
  ${S('wave','E-invoicing wave',WAVES)}<small>Wave 1: Jan 2027, Wave 2: Jul 2027, Government: Oct 2027. Choose "I do not know" if you are not sure.</small>
  ${co?S('fz','Is your company in a Free Zone?',['Yes','No'])+(e.fz=='Yes'?I('fz_name','Free Zone name','',80):''):''}
  <label>Mode of payment (select all that apply)</label><div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px">${PAYM.map(p=>`<label class="f" style="gap:6px;margin:0"><input type="checkbox" ${e.pay.includes(p)?'checked':''} onchange="eiPay('${p}',this.checked)"> ${p}</label>`).join('')}</div>${e.pay.includes('Other')?I('pay_o','Other mode of payment','',60):''}
- <div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div><div class="err" id="e"></div>`}
+ ${MODE=='einv'?'<div class="row"><span></span><button id="eis" onclick="eiSubmit()">Submit details</button></div>':'<div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div>'}<div class="err" id="e"></div>`}
 function eiCheck(){const e=E(),co=!inv.tl_none;
  if(co?!/^\d{10}$/.test(e.tin||''):(e.tin&&!/^\d{10}$/.test(e.tin)))return'Enter the 10-digit Tax Identification Number (TIN).';
  if(!e.cit_reg)return'Select whether you are registered for Corporate Tax.';
@@ -238,7 +247,7 @@ function eiCheck(){const e=E(),co=!inv.tl_none;
  if(!e.pay.length)return'Select at least one mode of payment.';
  if(e.pay.includes('Other')&&!(e.pay_o||'').trim())return'Enter the other mode of payment.';
  return''}
-function go(n){keep();const e=$('e');
+function go(n){keep();const e=$('e');if(inv&&inv.tl_none&&n==3)n=n>step?4:2;
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
   if(step==2){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
