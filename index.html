@@ -37,6 +37,7 @@ async function init(){
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
  if(needSvc()){step=0;D.svc=''}else if(inv.status=='new'&&inv.kind!='existing'&&inv.services)D.svc=inv.services;
  restoreP();
+ if(['info_needed','renewal'].includes(S)&&!D.ei)sb.rpc('get_einvoice',{t:T}).then(({data})=>{if(data&&typeof data=='object'&&Object.keys(data).length&&!D.ei){D.ei=data;if(step==3)render()}}).catch(()=>{});
  if(['new','info_needed','renewal'].includes(S))callOtp({otp:'state'}).then(r=>{if(!r||!r.ok)return;if(r.verified&&r.email){D.email=r.email;D.vEmail=low(r.email)}else{D.vEmail='';if(r.pending&&r.email){if(!D.email)D.email=r.email;if(low(D.email)==low(r.email))D.otpFor=low(r.email)}}if(step==1){keep();render()}}).catch(()=>{});
  if(['new','info_needed','renewal'].includes(S))callOtp({eid:'state'}).then(r=>{if(r&&r.state&&r.state!=D.eidState){D.eidState=r.state;if(step==2){keep();render()}}}).catch(()=>{});
  render()}
@@ -88,7 +89,7 @@ function parse(k,t){const g={};
  if(!e&&k=='eid'){const z=/(\d{6})\s?\d\s?[MF<]\s?(\d{2})(\d{2})(\d{2})\s?\d\s?[A-Z]{3}/.exec(t);if(z&&+z[3]>0&&+z[3]<13&&+z[4]>0&&+z[4]<32)e=`20${z[2]}-${z[3]}-${z[4]}`}
  if(e)g.exp=e;return g}
 async function extract(f,k){const got={};
- const add=t=>{RAW[k]=(RAW[k]||'')+'\n----\n'+t;const g=parse(k,t);for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>k=='vat'?got.no:got.no&&got.exp&&got.nm;
+ const add=t=>{RAW[k]=(RAW[k]||'')+'\n----\n'+t;const g=parse(k,t);if(k=='tl'){const a=detectAuth(t);if(a&&!g.auth){g.auth=a.n;if(a.fz)g.fz=a.n}}for(const x in g)if(g[x]&&!got[x])got[x]=g[x]},done=()=>k=='vat'?got.no:got.no&&got.exp&&got.nm;
  if(f.type!=='application/pdf'){await deep(await prep(f),add,done);return got}
  await load('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -120,7 +121,7 @@ async function pick(el,k){let f=el.files[0];if(!f)return;if(f.size>10485760){ale
  if(k=='sig'){D.files.sig=f;render();return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
- keep();if(k=='tl'){D.tl_no='';D.tl_exp=''}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
+ keep();if(k=='tl'){D.tl_no='';D.tl_exp='';const ee=E();if(g.auth&&!ee.auth)ee.auth=g.auth;if(g.fz&&!ee.fz){ee.fz='Yes';ee.fz_name=g.fz}}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
  D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can request manual entry below.':'We could not read '+(!g.no&&!g.exp?'the licence number and expiry date':!g.no?'the licence number':'the expiry date')+' clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type '+(!g.no&&!g.exp?'them':'it')+' yourself.');
  if(step==2)render()}
 const low=v=>String(v||'').trim().toLowerCase();
@@ -154,8 +155,8 @@ async function eidCheck(){keep();const m=$('eidm');if(m)m.textContent='Checking�
  if(r&&r.state){D.eidState=r.state;render();const q=$('eidm');if(q&&r.state=='pending')q.textContent='Not approved yet.'}else if(m)m.textContent=(r&&r.error)||'Could not check. Please try again.'}
 const inp=(id,l,t='text')=>t=='date'?((id=='tl_exp'?D.man.tl_exp:eidOpen())?`<label>${l}</label><input type="date" id="${id}" value="${esc(D[id])}" oninput="chk()" onchange="chk()"><small>We could not read this date from your document. Please enter it exactly as shown on the document.</small><small class="err" id="w_${id}"></small>`:`<label>${l}</label><input type="text" id="${id}" readonly tabindex="-1" data-v="${esc(D[id])}" value="${esc(dmy(D[id]))}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed"><small class="err" id="w_${id}"></small>`):`<label>${l}</label><input type="${t}" id="${id}" value="${esc(D[id])}" oninput="${t=='text'?'caps(this);':''}${t=='email'?'vstat();':''}chk()" ${t=='text'?'style="text-transform:uppercase"':''}>`;
 function keep(){['nm','ow','tl_no','eid_no','trn','mobile','email'].forEach(k=>{if($(k))D[k]=k=='email'?$(k).value.trim():k=='trn'?$(k).value.replace(/\D/g,''):$(k).value.trim().toUpperCase()});if(D.man.tl_exp&&$('tl_exp'))D.tl_exp=$('tl_exp').value;if(eidOpen()&&$('eid_exp'))D.eid_exp=$('eid_exp').value;if(inv&&inv.tl_none)D.nm=D.ow;saveP()}
-function saveP(){try{localStorage.setItem('tlp_'+T,JSON.stringify({nm:D.nm,ow:D.ow,mobile:D.mobile,email:D.email,trn:D.trn,cm:D.cm,svc:D.svc,vat:D.vat,vEmail:D.vEmail}))}catch(e){}}
-function restoreP(){try{const s=JSON.parse(localStorage.getItem('tlp_'+T)||'null');if(!s)return;for(const k of['nm','ow','mobile','trn','cm','svc'])if(s[k]&&!D[k])D[k]=s[k];if(s.vat&&D.vat===undefined)D.vat=s.vat;if(s.email&&!D.email)D.email=s.email;if(s.vEmail&&s.email&&low(D.email)==low(s.email))D.vEmail=s.vEmail}catch(e){}}
+function saveP(){try{localStorage.setItem('tlp_'+T,JSON.stringify({nm:D.nm,ow:D.ow,mobile:D.mobile,email:D.email,trn:D.trn,cm:D.cm,svc:D.svc,vat:D.vat,vEmail:D.vEmail,ei:D.ei}))}catch(e){}}
+function restoreP(){try{const s=JSON.parse(localStorage.getItem('tlp_'+T)||'null');if(!s)return;for(const k of['nm','ow','mobile','trn','cm','svc'])if(s[k]&&!D[k])D[k]=s[k];if(s.vat&&D.vat===undefined)D.vat=s.vat;if(s.ei&&!D.ei)D.ei=s.ei;if(s.email&&!D.email)D.email=s.email;if(s.vEmail&&s.email&&low(D.email)==low(s.email))D.vEmail=s.vEmail}catch(e){}}
 const chromeUrl=()=>`intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
 const andTip=()=>/Android/i.test(navigator.userAgent)?`<p class="tip" style="margin:8px 0"><b>Tip:</b> the code arrives by email and shows in your phone's notification, so you can read it without leaving this page. If this page opened inside your email app, tap <b>&#8942;</b> (top right) and choose <b>Open in Chrome</b>, or <a href="${chromeUrl()}">tap here to open in Chrome</a>.</p>`:'';
 function caps(el){const a=el.selectionStart,b=el.selectionEnd;el.value=el.value.toUpperCase();try{el.setSelectionRange(a,b)}catch(x){}}
@@ -179,7 +180,8 @@ function render(){const nl=inv.tl_none;
  if(step==1)app.innerHTML=`<h1>Verify your email</h1><p class="s">Enter your mobile number and email address. We will email you a 6-digit code. If you leave this page to check your email, open your link again and enter the same code. It stays valid for 10 minutes.</p>
  ${`<label>Mobile number</label><input type="tel" id="mobile" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="05XXXXXXXX" value="${esc(D.mobile)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10);chk()"><small>10 digits, starting with 05.</small>`}${inp('email','Email address','email')}<div id="vs"></div>
  <div class="row">${needSvc()?'<button class="o" onclick="go(0)">Back</button>':'<span></span>'}<button onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
- if(step==3)app.innerHTML=`<h1>Review and confirm</h1>
+ if(step==3)app.innerHTML=eiStep();
+ if(step==4)app.innerHTML=`<h1>Review and confirm</h1>
  <div class="rv">${D.svc?`<span>Registering for</span><b>${SVL[D.svc]}</b>`:''}<span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner / Manager In-charge</span><b>${esc(D.ow)}</b>`}
  ${nl?'':`<span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b>`}
  <span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>
@@ -187,7 +189,7 @@ function render(){const nl=inv.tl_none;
  <label>Declaration</label><div class="decl" tabindex="0"><div>${en()}</div><div>${ar()}</div></div>
  <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" ${D.ag?'checked':''} onchange="D.ag=this.checked;$('sub').disabled=!D.ag"> I have read and accept this declaration and confirm I am legally authorised to ${nl?'accept it':'sign for the company'}.</label>
  <label>Comments (optional)</label><textarea id="cm" rows="3" maxlength="1000" placeholder="Anything you would like to tell us" oninput="D.cm=this.value" style="${IS}">${esc(D.cm||'')}</textarea>
- <div class="row"><button class="o" onclick="go(2)">Back</button><button id="sub" ${D.ag?'':'disabled'} onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
+ <div class="row"><button class="o" onclick="go(3)">Back</button><button id="sub" ${D.ag?'':'disabled'} onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
 function en(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`,co=CFG.company;return `${inv.tl_none?`<p>I, ${o}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of me shall be my sole responsibility.</p>`:`<p>I, ${o}, owner / manager in-charge of ${n}, hereby acknowledge that all services, fees and amounts of any kind kept on credit with <b>${co}</b> (“True Link”) by or on behalf of ${n} shall be the responsibility of ${n} and of me personally in my capacity as its owner / manager in-charge.</p>`}
 <p>I acknowledge that all such credit amounts are clear and undisputed, and I undertake to pay them in full upon request from True Link, without any delay, objection, or excuse.</p>
 <p>I understand that if I fail, neglect, or refuse to make the required payment, or discontinue payment during the ongoing works, such act shall be considered a violation and breach of trust. In such case, True Link shall have the full right to proceed legally against me, whether through civil or criminal proceedings, and to take all necessary legal actions, including precautionary seizure of my assets, filing a travel ban request, and any other measures permissible under UAE law.</p>
@@ -196,6 +198,46 @@ function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `${in
 <p>وأقرّ بأن جميع هذه المبالغ المستحقة واضحة وغير قابلة للنزاع، وأتعهد بسدادها كاملة فور طلبها من الشركة دون أي تأخير أو اعتراض أو عذر.</p>
 <p>وأفهم وأقرّ بأنه في حال امتناعي أو إهمالي أو رفضي سداد المبلغ المطلوب، أو توقفت عن السداد أثناء سير الأعمال، فإن ذلك يُعتبر مخالفة وإخلالاً بالأمانة، ويحق للشركة اتخاذ جميع الإجراءات القانونية ضدي، سواء المدنية أو الجزائية، بما في ذلك الحجز التحفظي على أموالي، وطلب منع السفر، وأي إجراءات أخرى يجيزها القانون في دولة الإمارات العربية المتحدة.</p>
 <p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p><p>حُرّر ووُقّع إلكترونياً في إمارة دبي، الإمارات العربية المتحدة.</p>`}
+const EMIR=['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'],PAYM=['Cash','Bank Transfer','Cheque','Remittance','Credit Card','Other'],WAVES=['Wave 1 (Jan 2027)','Wave 2 (Jul 2027)','Government (Oct 2027)','I do not know'],
+AUTHS=['Dubai Economy and Tourism (DET)','Abu Dhabi Department of Economic Development (ADDED)','Sharjah Economic Development Department','Ajman Department of Economic Development','Umm Al Quwain Department of Economic Development','Ras Al Khaimah Economic Development Department','Fujairah Department of Industry and Economy','Dubai Multi Commodities Centre (DMCC)','Dubai Airport Freezone Authority (DAFZA)','Jebel Ali Free Zone Authority (JAFZA)','Dubai Silicon Oasis Authority','Dubai Development Authority (DDA)','Dubai South Free Zone','Sharjah Media City (Shams)','Sharjah Airport International Free Zone (SAIF Zone)','Hamriyah Free Zone Authority','Ajman Free Zone','Umm Al Quwain Free Trade Zone','Ras Al Khaimah Economic Zone (RAKEZ)','Fujairah Free Zone Authority','Abu Dhabi Global Market (ADGM)','Dubai International Financial Centre (DIFC)','KEZAD (Khalifa Economic Zones Abu Dhabi)','Masdar City Free Zone','twofour54'];
+const AUD=[['Dubai Economy and Tourism (DET)',/dubai\s+economy|economy\s+and\s+tourism|\bDET\b/i,0],['Sharjah Media City (Shams)',/\bshams\b|sharjah\s+media\s+city/i,1],['Dubai Multi Commodities Centre (DMCC)',/\bDMCC\b|dubai\s+multi\s+commodities/i,1],['Dubai Airport Freezone Authority (DAFZA)',/\bDAFZA\b|dubai\s+airport\s+free/i,1],['Jebel Ali Free Zone Authority (JAFZA)',/\bJAFZA\b|jebel\s+ali\s+free/i,1],['Dubai Silicon Oasis Authority',/silicon\s+oasis/i,1],['Dubai Development Authority (DDA)',/dubai\s+development\s+authority/i,1],['Dubai South Free Zone',/dubai\s+south/i,1],['Sharjah Airport International Free Zone (SAIF Zone)',/saif\s+zone|sharjah\s+airport\s+international/i,1],['Hamriyah Free Zone Authority',/hamriyah/i,1],['Ajman Free Zone',/ajman\s+free\s+zone/i,1],['Umm Al Quwain Free Trade Zone',/umm\s+al\s+quwain\s+free/i,1],['Ras Al Khaimah Economic Zone (RAKEZ)',/\bRAKEZ\b|ras\s+al\s+khaimah\s+economic\s+zone/i,1],['Fujairah Free Zone Authority',/fujairah\s+free\s+zone/i,1],['Abu Dhabi Global Market (ADGM)',/abu\s+dhabi\s+global\s+market|\bADGM\b/i,1],['Dubai International Financial Centre (DIFC)',/dubai\s+international\s+financial/i,1],['KEZAD (Khalifa Economic Zones Abu Dhabi)',/\bKEZAD\b|khalifa\s+economic\s+zones/i,1],['Abu Dhabi Department of Economic Development (ADDED)',/abu\s+dhabi\s+department\s+of\s+economic|\bADDED\b/i,0],['Sharjah Economic Development Department',/sharjah\s+economic\s+development/i,0]];
+function detectAuth(t){for(const[n,re,fz]of AUD)if(re.test(t))return{n,fz};return null}
+const E=()=>{const e=D.ei||(D.ei={});if(!e.country)e.country='AE';if(!e.pay)e.pay=[];return e};
+function eiS(k,v,rd){E()[k]=v;saveP();if(rd)render()}
+function eiPay(p,on){const e=E();e.pay=e.pay.filter(x=>x!=p);if(on)e.pay.push(p);saveP();if(p=='Other')render()}
+function eiStep(){const e=E(),co=!inv.tl_none,
+ I=(k,l,ph,mx,num)=>`<label>${l}</label><input id="ei_${k}" value="${esc(e[k]||'')}" placeholder="${esc(ph||'')}" ${mx?`maxlength="${mx}"`:''} ${num?'inputmode="numeric"':''} oninput="${num?"this.value=this.value.replace(/\\D/g,'');":''}eiS('${k}',this.value)">`,
+ S=(k,l,o)=>`<label>${l}</label><select id="ei_${k}" onchange="eiS('${k}',this.value,true)" style="${IS}"><option value="">Select</option>${o.map(x=>`<option ${e[k]===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+ return `<h1>E-invoicing details</h1><p class="s">The UAE is introducing mandatory e-invoicing in phases from 1 January 2027. Please confirm these details so that invoices reach your organisation accurately.</p>
+ ${I('tin','Tax Identification Number (TIN)'+(co?'':' (optional)'),'10 digits',10,1)}<small>Your entity's own 10-digit TIN, not the VAT group representative's TIN. For a company with its own VAT registration it is usually the first 10 digits of the VAT TRN.</small>
+ ${S('cit_reg','Registered for Corporate Tax?',['Yes','No'])}${e.cit_reg=='Yes'?I('cit','Corporate Tax (CIT) TRN','As per the Corporate Tax certificate',15,1):''}
+ ${S('ep_has','E-invoicing Endpoint ID (ASP / Peppol Endpoint ID)',['I have an Endpoint ID','I do not have one yet'])}
+ ${e.ep_has=='I have an Endpoint ID'?I('ep','Endpoint ID','Your Endpoint ID',60):e.ep_has=='I do not have one yet'?`<label>Brief explanation</label><textarea id="ei_ep_note" rows="2" maxlength="300" placeholder="For example: not yet registered with an ASP" oninput="eiS('ep_note',this.value)" style="${IS}">${esc(e.ep_note||'')}</textarea>`:''}
+ ${co?`<label>Trade licence issuing authority</label><input id="ei_auth" list="aulist" value="${esc(e.auth||'')}" placeholder="Select or type the authority" oninput="eiS('auth',this.value)"><datalist id="aulist">${AUTHS.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:''}
+ ${I('addr','Registered address - line 1','Street name or number, and building name or number',120)}${I('city','City','',60)}${S('emirate','Emirate',EMIR)}
+ <label>Country</label><select id="ei_country" onchange="eiS('country',this.value,true)" style="${IS}"><option value="AE" ${e.country=='AE'?'selected':''}>AE - United Arab Emirates</option><option value="OTHER" ${e.country=='OTHER'?'selected':''}>Other country</option></select>${e.country=='OTHER'?I('country_o','Country name','',60):''}
+ ${S('wave','E-invoicing wave',WAVES)}<small>Wave 1: Jan 2027, Wave 2: Jul 2027, Government: Oct 2027. Choose "I do not know" if you are not sure.</small>
+ ${co?S('fz','Is your company in a Free Zone?',['Yes','No'])+(e.fz=='Yes'?I('fz_name','Free Zone name','',80):''):''}
+ <label>Mode of payment (select all that apply)</label><div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px">${PAYM.map(p=>`<label class="f" style="gap:6px;margin:0"><input type="checkbox" ${e.pay.includes(p)?'checked':''} onchange="eiPay('${p}',this.checked)"> ${p}</label>`).join('')}</div>${e.pay.includes('Other')?I('pay_o','Other mode of payment','',60):''}
+ <div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div><div class="err" id="e"></div>`}
+function eiCheck(){const e=E(),co=!inv.tl_none;
+ if(co?!/^\d{10}$/.test(e.tin||''):(e.tin&&!/^\d{10}$/.test(e.tin)))return'Enter the 10-digit Tax Identification Number (TIN).';
+ if(!e.cit_reg)return'Select whether you are registered for Corporate Tax.';
+ if(e.cit_reg=='Yes'&&!/^\d{10,15}$/.test(e.cit||''))return'Enter the Corporate Tax (CIT) TRN as shown on the certificate.';
+ if(!e.ep_has)return'Select whether you have an E-invoicing Endpoint ID.';
+ if(e.ep_has=='I have an Endpoint ID'&&!(e.ep||'').trim())return'Enter your Endpoint ID.';
+ if(e.ep_has=='I do not have one yet'&&!(e.ep_note||'').trim())return'Please give a brief explanation for not having an Endpoint ID yet.';
+ if(co&&!(e.auth||'').trim())return'Enter the trade licence issuing authority.';
+ if(!(e.addr||'').trim())return'Enter the registered address.';
+ if(!(e.city||'').trim())return'Enter the city.';
+ if(!e.emirate)return'Select the emirate.';
+ if(e.country=='OTHER'&&!(e.country_o||'').trim())return'Enter the country.';
+ if(!e.wave)return'Select the e-invoicing wave.';
+ if(co&&!e.fz)return'Select whether the company is in a Free Zone.';
+ if(co&&e.fz=='Yes'&&!(e.fz_name||'').trim())return'Enter the Free Zone name.';
+ if(!e.pay.length)return'Select at least one mode of payment.';
+ if(e.pay.includes('Other')&&!(e.pay_o||'').trim())return'Enter the other mode of payment.';
+ return''}
 function go(n){keep();const e=$('e');
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
@@ -203,6 +245,7 @@ function go(n){keep();const e=$('e');
    else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';else if(!inv.tl_none&&!/^[A-Z0-9][A-Z0-9\-\/.]{3,19}$/.test(D.tl_no))m='The trade licence number does not look correct. Please check it.';
    else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID. Its number and expiry date are read from the document.';else if(eidOpen()&&!/^784-?\d{4}-?\d{7}-?\d$/.test(D.eid_no||''))m='The Emirates ID number does not look correct. It should look like 784-XXXX-XXXXXXX-X.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
   if(step==1){if(!/^05\d{8}$/.test(D.mobile||''))m='Enter a valid mobile number: 10 digits, starting with 05.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
+  if(step==3)m=eiCheck();
   if(m){e.textContent=m;return}}
  step=n;render()}
 const EMRE=/^\S+@\S+\.\S+$/,IS=`width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit`;
@@ -239,6 +282,7 @@ async function submit(){if(D.chg){$('e').style.color='var(--err)';$('e').textCon
  if((D.cm||'').trim())await sb.rpc('set_comment',{t:T,c:D.cm.trim().slice(0,1000)});
  await sb.rpc('set_flags',{t:T,p_tl:!!D.man.tl,p_eid:!!D.man.eid});
  const xs=[];for(const f of D.extra)xs.push(await u1(f,'extra'));
+ STEP='saving your e-invoicing details';{const{error:ee}=await sb.rpc('set_einvoice',{t:T,d:E()});if(ee)throw{message:'Could not save the e-invoicing details: '+ee.message}}
  STEP='saving your details';const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_sig_path:p.sig||null,p_extra:xs});
  if(error)throw error;if(!data)throw{message:'This link was already used. If you have just submitted, your registration was already received.'};
  try{localStorage.removeItem('tlp_'+T)}catch(e){}
