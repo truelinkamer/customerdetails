@@ -82,7 +82,9 @@ function expiry(t){
 const LBL=/^(?:licen|legal|issue|expir|regist|address|activity|nationality|date|trade|company|business|firm|name|no\b|number|formation|operating|type|manager|code)/i;
 const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|activity|nationality|date|sex|card|formation|operating)\b/i)[0].replace(/[^A-Za-z0-9 &.,'()\-\/]/g,' ').replace(/\s+/g,' ').replace(/^[\s\/\-.,]+/,'').trim();
 function parse(k,t){const g={};
- if(k=='vat'){const m=/(?:TRN|tax\s*registration\s*(?:number|no\.?))[^0-9]{0,40}((?:\d\s?){15})/i.exec(t)||/\b(1\s?0\s?0(?:\s?\d){12})\b/.exec(t);if(m)g.no=m[1].replace(/\D/g,'');return g}
+ if(k=='vat'){const m=/(?:TRN|tax\s*registration\s*(?:number|no\.?))[^0-9]{0,40}((?:\d\s?){15})/i.exec(t)||/\b(1\s?0\s?0(?:\s?\d){12})\b/.exec(t);if(m)g.no=m[1].replace(/\D/g,'');
+  const a=/registered\s*address[\s:.\-\/]*([\s\S]{5,260}?)(?=\n\s*(?:effective|tax\s*period|date\s*of|issue|legal|first|vat\s*return|trn|tax\s*registration|stagger|period)|$)/i.exec(t);
+  if(a){const v=clean(a[1]).replace(/\s*[\/\-]?\s*(?:effective|tax\s*period|date\s*of|issue\s*date|first\s+vat|vat\s*return|trn\b|legal)\b.*$/i,'').replace(/[\s\/\-,]+$/,'').slice(0,200);if(v.length>5)g.addr=v}return g}
  if(k=='eid'){
   const m=/784\D{0,3}(\d{4})\D{0,3}(\d{7})\D{0,3}(\d)/.exec(t);if(m)g.no=`784-${m[1]}-${m[2]}-${m[3]}`;
   const n=/\bname\b[\s:.\-]*([A-Za-z][^\n]{2,70})/i.exec(t);if(n){const v=clean(n[1]);if(v.length>2)g.nm=v}}
@@ -131,7 +133,7 @@ async function pick(el,k){let f=el.files[0];if(!f)return;if(f.size>10485760){ale
  if(k=='sig'){D.files.sig=f;render();return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
- keep();if(k=='tl'){D.tl_no='';D.tl_exp='';const ee=E();if(g.auth&&!ee.auth)ee.auth=g.auth;if(g.fz&&!ee.fz){ee.fz='Yes';ee.fz_name=g.fz}}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
+ keep();if(k=='tl'){D.tl_no='';D.tl_exp=''}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl')eiFromTl(g);if(k=='vat')eiFromVat(g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
  D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can request manual entry below.':'We could not read '+(!g.no&&!g.exp?'the licence number and expiry date':!g.no?'the licence number':'the expiry date')+' clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type '+(!g.no&&!g.exp?'them':'it')+' yourself.');
  if(step==2)render()}
 const low=v=>String(v||'').trim().toLowerCase();
@@ -208,53 +210,82 @@ function ar(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`;return `${in
 <p>وأقرّ بأن جميع هذه المبالغ المستحقة واضحة وغير قابلة للنزاع، وأتعهد بسدادها كاملة فور طلبها من الشركة دون أي تأخير أو اعتراض أو عذر.</p>
 <p>وأفهم وأقرّ بأنه في حال امتناعي أو إهمالي أو رفضي سداد المبلغ المطلوب، أو توقفت عن السداد أثناء سير الأعمال، فإن ذلك يُعتبر مخالفة وإخلالاً بالأمانة، ويحق للشركة اتخاذ جميع الإجراءات القانونية ضدي، سواء المدنية أو الجزائية، بما في ذلك الحجز التحفظي على أموالي، وطلب منع السفر، وأي إجراءات أخرى يجيزها القانون في دولة الإمارات العربية المتحدة.</p>
 <p>وأقرّ بأن هذا الإقرار صادر عني طوعاً وبإرادة حرة، مع إدراكي الكامل لما يترتب عليه من آثار قانونية، وأتعهد بعدم الطعن في صحته في أي وقت مستقبلاً، وأبقى ملتزماً بجميع بنوده.</p><p>حُرّر ووُقّع إلكترونياً في إمارة دبي، الإمارات العربية المتحدة.</p>`}
-const EMIR=['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'],PAYM=['Cash','Bank Transfer','Cheque','Remittance','Credit Card','Other'],WAVES=['Wave 1 (Jan 2027)','Wave 2 (Jul 2027)','Government (Oct 2027)','I do not know'];
+const EMIR=['Abu Dhabi','Dubai','Sharjah','Ajman','Umm Al Quwain','Ras Al Khaimah','Fujairah'],PAYM=['Cash','Bank Transfer','Cheque','Remittance','Credit Card','Other'],WAVES=['Wave 1 (Jan 2027)','Wave 2 (Jul 2027)','Government (Oct 2027)'];
 const AUTH=["Dubai Department of Economy and Tourism (DET)", "Abu Dhabi Department of Economic Development (ADDED)", "Sharjah Economic Development Department (SEDD)", "Ajman Department of Economic Development", "Umm Al Quwain Department of Economic Development", "Ras Al Khaimah Department of Economic Development", "Fujairah Department of Industry and Economy", "Jebel Ali Free Zone Authority (JAFZA)", "Dubai Multi Commodities Centre (DMCC)", "Dubai Airport Free Zone Authority (DAFZA)", "Dubai International Financial Centre (DIFC)", "Dubai South Free Zone", "Dubai Silicon Oasis", "Dubai Development Authority (DDA)", "Dubai CommerCity", "Meydan Free Zone", "International Free Zone Authority (IFZA)", "Dubai World Trade Centre (DWTC)", "Dubai Media City", "Dubai Internet City", "Dubai Knowledge Park", "Dubai Studio City", "Khalifa Economic Zones Abu Dhabi (KEZAD)", "Abu Dhabi Global Market (ADGM)", "Masdar City Free Zone", "Abu Dhabi Airports Free Zone (ADAFZ)", "twofour54", "Sharjah Airport International Free Zone (SAIF Zone)", "Hamriyah Free Zone Authority", "Sharjah Media City (Shams)", "Ajman Free Zone", "Ajman Media City Free Zone", "UAQ Free Trade Zone", "Ras Al Khaimah Economic Zone (RAKEZ)", "RAK Maritime City", "Fujairah Free Zone", "Fujairah Creative City"],AUTHFZ=new Set(AUTH.slice(7));
 const AUD=[[31,/ajman\s+media\s+city/i],[34,/rak\s+maritime|maritime\s+city/i],[36,/fujairah\s+creative/i],[18,/dubai\s+media\s+city/i],[19,/dubai\s+internet\s+city/i],[20,/knowledge\s+park/i],[21,/studio\s+city/i],[14,/commercity/i],[15,/meydan\s+free/i],[16,/\bIFZA\b|international\s+free\s+zone\s+authority/i],[17,/dubai\s+world\s+trade\s+cent|\bDWTC\b/i],[29,/\bshams\b|sharjah\s+media\s+city/i],[27,/saif\s+zone|sharjah\s+airport\s+international/i],[28,/hamriyah/i],[30,/ajman\s+free\s+zone/i],[32,/umm\s+al\s+quwain\s+free|\bUAQ\s+free/i],[33,/\bRAKEZ\b|ras\s+al\s+khaimah\s+economic\s+zone/i],[35,/fujairah\s+free\s+zone/i],[7,/\bJAFZA\b|jebel\s+ali\s+free/i],[8,/\bDMCC\b|dubai\s+multi\s+commodities/i],[9,/\bDAFZA\b|dubai\s+airport\s+free/i],[10,/\bDIFC\b|dubai\s+international\s+financial/i],[11,/dubai\s+south/i],[12,/silicon\s+oasis/i],[13,/dubai\s+development\s+authority|\bDDA\b/i],[22,/\bKEZAD\b|khalifa\s+economic\s+zones/i],[23,/abu\s+dhabi\s+global\s+market|\bADGM\b/i],[24,/masdar/i],[25,/abu\s+dhabi\s+airports?\s+free|\bADAFZ\b/i],[26,/twofour54/i],[0,/dubai\s+(?:department\s+of\s+)?economy|economy\s+and\s+tourism|\bDET\b/i],[1,/abu\s+dhabi\s+department\s+of\s+economic|\bADDED\b/i],[2,/sharjah\s+economic\s+development|\bSEDD\b/i],[3,/ajman\s+(?:department\s+of\s+)?economic\s+development/i],[4,/umm\s+al\s+quwain\s+(?:department\s+of\s+)?economic/i],[5,/ras\s+al\s+khaimah\s+(?:department\s+of\s+)?economic\s+development/i],[6,/fujairah\s+department\s+of\s+industry|department\s+of\s+industry\s+and\s+economy/i]];
 function detectAuth(t){for(const[i,re]of AUD)if(re.test(t))return{n:AUTH[i],fz:AUTHFZ.has(AUTH[i])};return null}
 const E=()=>{const e=D.ei||(D.ei={});if(!e.country)e.country='AE';if(!e.pay)e.pay=[];return e};
-function eiS(k,v,rd){const e=E();if(k=='tin'&&e.ep_auto&&e.ep==='0235:'+(e.tin||'')&&/^\d{10}$/.test(v)){e.ep='0235:'+v;const i=$('ei_ep');if(i)i.value=e.ep}e[k]=v;saveP();if(rd)render()}
-function eiPrefill(e){const t=String(D.trn||'').replace(/\D/g,'').slice(0,10);if(t.length<10)return;
- if(!e.tin){e.tin=t;e.tin_auto=1}
- if(!e.ep_has&&!e.ep){e.ep_has='I have an Endpoint ID';e.ep='0235:'+t;e.ep_auto=1}}
-const eiNote=e=>(e.tin_auto||e.ep_auto)?`<div class="tip" style="margin:8px 0 4px"><b>Please check these details.</b> We filled in the TIN and the Endpoint ID from your VAT TRN: the TIN is the first 10 digits, and the Endpoint ID is 0235: followed by the same 10 digits. Please verify them and correct them if they are wrong.</div>`:'';
-const eiVerify=e=>(e.tin_auto||e.ep_auto)?`<label class="f" style="gap:8px;margin-top:14px;align-items:flex-start"><input type="checkbox" ${e.verified?'checked':''} onchange="eiS('verified',this.checked)"> <span>I have checked the TIN and the Endpoint ID and confirm they are correct.</span></label>`:'';
+const hasEp=e=>/^I have/.test(e.ep_has||'');
+const t10=()=>String(D.trn||'').replace(/\D/g,'').slice(0,10);
+function eiWarnHtml(k){const e=E(),t=t10(),auto=t.length==10?(k=='tin'?t:'0235:'+t):'',v=e[k]||'';
+ if(k=='ep'&&!hasEp(e))return'';
+ return v&&v!==auto?`<div class="tip" style="margin:6px 0 0;background:var(--warnb);color:var(--warn);border-color:var(--warn)"><b>Please double-check.</b> ${auto?'You changed the value we filled in from your VAT TRN.':'You entered this manually.'} Make sure it is correct before you continue.</div>`:''}
+const eiNeedsCheck=e=>!!(e.tin_auto||e.ep_auto||eiWarnHtml('tin')||eiWarnHtml('ep'));
+const eiVerify=e=>eiNeedsCheck(e)?`<label class="f" style="gap:8px;margin-top:14px;align-items:flex-start"><input type="checkbox" ${e.verified?'checked':''} onchange="eiS('verified',this.checked)"> <span>I have double-checked the TIN and the Peppol ID and confirm they are correct.</span></label>`:'';
+function eiWarn(){for(const k of['tin','ep']){const el=$('w_'+k);if(el)el.innerHTML=eiWarnHtml(k)}const v=$('w_v');if(v)v.innerHTML=eiVerify(E())}
+function eiS(k,v,rd){const e=E();
+ if(k=='tin'&&e.ep_auto&&e.ep==='0235:'+(e.tin||'')&&/^\d{10}$/.test(v)){e.ep='0235:'+v;const i=$('ei_ep');if(i)i.value=e.ep}
+ if(k=='tin'||k=='ep')e.verified=false;
+ if(k=='emirate')e.em_src='user';
+ if(k=='addr')e.addr_auto=0;
+ e[k]=v;saveP();if(rd)render();else eiWarn()}
+const EMAUTH=AUTH.map((x,i)=>i<7?EMIR[[1,0,2,3,4,5,6][i]===undefined?0:[1,0,2,3,4,5,6][i]]:i<22?'Dubai':i<27?'Abu Dhabi':i<30?'Sharjah':i<32?'Ajman':i<33?'Umm Al Quwain':i<35?'Ras Al Khaimah':'Fujairah');
+function setEm(e,v,src){if(!v)return;if(!e.emirate||(src=='tl'&&e.em_src!='user')){e.emirate=v;e.em_src=src}}
+function emFromText(t){const m=/\b(abu\s+dhabi|dubai|sharjah|ajman|umm\s+al\s+quwain|ras\s+al\s+khaimah|fujairah)\b/i.exec(t||'');if(!m)return'';const k=m[1].toLowerCase().replace(/\s+/g,' ');return EMIR.find(x=>x.toLowerCase()==k)||''}
+function eiFromTl(g){const e=E();if(g.auth&&!e.auth){e.auth=g.auth;if(g.fz&&!e.fz){e.fz='Yes';e.fz_name=g.fz}}
+ const i=AUTH.indexOf(e.auth);if(i>=0)setEm(e,EMAUTH[i],'tl');else setEm(e,emFromText(RAW.tl),'tl')}
+function eiFromVat(g){const e=E();if(g.addr&&(!e.addr||e.addr_auto)){e.addr=g.addr;e.addr_auto=1}
+ const em=emFromText(g.addr);if(em){setEm(e,em,'vat');if(g.addr&&!e.city)e.city=em}}
+const eiUp=()=>MODE=='einv'?`<div class="tip" style="margin:10px 0"><b>Save time:</b> attach your documents and we will fill in the details for you. They are only used to read the details and are not saved.<label>VAT certificate (optional)</label><input type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="eiRead(this,'vat')"><div class="s" style="margin-top:4px">${esc((D.eir||{}).vat||'')}</div><label>Trade licence (optional)</label><input type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="eiRead(this,'tl')"><div class="s" style="margin-top:4px">${esc((D.eir||{}).tl||'')}</div></div>`:'';
+async function eiRead(el,k){let f=el.files[0];if(!f)return;D.eir=D.eir||{};
+ if(f.size>10485760){D.eir[k]='Maximum file size is 10 MB';return render()}
+ D.eir[k]='Reading...';render();
+ try{f=await stable(f)}catch(x){}
+ try{const g=await extract(f,k);
+  if(k=='vat'){if(g.no){D.trn=String(g.no);eiFromVat(g);D.eir.vat='Read: TRN '+g.no+(g.addr?' and the registered address':'')}else D.eir.vat='Could not read the TRN. Please enter the details yourself.'}
+  else{if(g.auth||g.exp||g.nm){eiFromTl(g);D.eir.tl='Read'+(g.auth?': '+g.auth:'')}else D.eir.tl='Could not read the licence. Please select the authority yourself.'}}
+ catch(x){D.eir[k]='Could not read this file. Try a clearer copy, or enter the details yourself.'}
+ render()}
+function eiPrefill(e){const t=t10();if(t.length<10)return;
+ if(!e.tin||(e.tin_auto&&e.tin===e.tin_src&&t!==e.tin_src)){e.tin=t;e.tin_auto=1;e.tin_src=t}
+ if((!e.ep_has&&!e.ep)||(e.ep_auto&&e.ep==='0235:'+e.ep_src&&t!==e.ep_src)){e.ep_has='I have a Peppol ID';e.ep='0235:'+t;e.ep_auto=1;e.ep_src=t}}
+const eiNote=e=>(e.tin_auto||e.ep_auto)?`<div class="tip" style="margin:8px 0 4px"><b>Please check these details.</b> We filled in the TIN and the Peppol ID from your VAT TRN: the TIN is the first 10 digits, and the Peppol ID is 0235: followed by the same 10 digits. Please verify them and correct them if they are wrong.</div>`:'';
 function authOpen(show){const q=$('ei_auth_q'),l=$('auth_l');if(!q||!l)return;const t=q.value.trim().toLowerCase();
  const f=[...AUTH.filter(x=>!t||x.toLowerCase().includes(t)),'Other'];
  l.innerHTML=f.map(x=>`<div class="opt" data-v="${esc(x)}" onmousedown="authPick(this.dataset.v)">${esc(x)}</div>`).join('');l.style.display=show?'block':'none'}
-function authPick(v){const e=E();e.auth=v;if(v!='Other'){e.auth_o='';if(AUTHFZ.has(v)&&!e.fz){e.fz='Yes';e.fz_name=v}}saveP();render()}
+function authPick(v){const e=E();e.auth=v;if(v!='Other'){e.auth_o='';if(AUTHFZ.has(v)&&!e.fz){e.fz='Yes';e.fz_name=v}const i=AUTH.indexOf(v);if(i>=0)setEm(e,EMAUTH[i],'tl')}saveP();render()}
 function authFirst(){const o=document.querySelector('#auth_l .opt');if(o)authPick(o.dataset.v)}
 function eiPay(p,on){const e=E();e.pay=e.pay.filter(x=>x!=p);if(on)e.pay.push(p);saveP();if(p=='Other')render()}
 function eiStep(){const e=E();eiPrefill(e);const co=!inv.tl_none,
  I=(k,l,ph,mx,num)=>`<label>${l}</label><input type="text" id="ei_${k}" value="${esc(e[k]||'')}" placeholder="${esc(ph||'')}" ${mx?`maxlength="${mx}"`:''} ${num?'inputmode="numeric"':''} oninput="${num?"this.value=this.value.replace(/\\D/g,'');":''}eiS('${k}',this.value)">`,
  S=(k,l,o)=>`<label>${l}</label><select id="ei_${k}" onchange="eiS('${k}',this.value,true)" style="${IS}"><option value="">Select</option>${o.map(x=>`<option ${e[k]===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
- return `<h1>E-invoicing details</h1><p class="s">The UAE is introducing mandatory e-invoicing in phases from 1 January 2027. Please confirm these details so that invoices reach your organisation accurately.</p>${eiNote(e)}
- ${I('tin','Tax Identification Number (TIN)'+(co?'':' (optional)'),'10 digits',10,1)}<small>Your entity's own 10-digit TIN, not the VAT group representative's TIN. It is the first 10 digits of your TRN.</small>
+ return `<h1>E-invoicing details</h1><p class="s">The UAE is introducing mandatory e-invoicing in phases from 1 January 2027. Please confirm these details so that invoices reach your organisation accurately.</p>${eiUp()}${eiNote(e)}
+ ${I('tin','Tax Identification Number (TIN)'+(co?'':' (optional)'),'10 digits',10,1)}<small>Your entity's own 10-digit TIN, not the VAT group representative's TIN. It is the first 10 digits of your TRN.</small><div id="w_tin">${eiWarnHtml('tin')}</div>
  ${S('cit_reg','Registered for Corporate Tax?',['Yes','No'])}${e.cit_reg=='Yes'?I('cit','Corporate Tax (CIT) TRN','As per the Corporate Tax certificate',15,1):''}
- ${S('ep_has','E-invoicing Endpoint ID (ASP / Peppol Endpoint ID)',['I have an Endpoint ID','I do not have one yet'])}
- ${e.ep_has=='I have an Endpoint ID'?I('ep','Endpoint ID','Your Endpoint ID',60):e.ep_has=='I do not have one yet'?`<label>Brief explanation</label><textarea id="ei_ep_note" rows="2" maxlength="300" placeholder="For example: not yet registered with an ASP" oninput="eiS('ep_note',this.value)" style="${IS}">${esc(e.ep_note||'')}</textarea>`:''}
+ ${S('ep_has','Peppol ID',['I have a Peppol ID','I do not have one yet'])}
+ ${hasEp(e)?I('ep','Peppol ID','For example 0235:1001234567',60)+'<div id="w_ep">'+eiWarnHtml('ep')+'</div>':e.ep_has=='I do not have one yet'?`<label>Brief explanation</label><textarea id="ei_ep_note" rows="2" maxlength="300" placeholder="For example: not yet registered with an ASP" oninput="eiS('ep_note',this.value)" style="${IS}">${esc(e.ep_note||'')}</textarea>`:''}
  ${co?`<label>Trade licence issuing authority</label><div style="position:relative"><input type="text" id="ei_auth_q" autocomplete="off" placeholder="Search or select the authority" value="${esc(e.auth||'')}" onfocus="this.select();authOpen(true)" oninput="authOpen(true)" onblur="setTimeout(()=>{const l=$('auth_l');if(l)l.style.display='none';const q=$('ei_auth_q');if(q)q.value=E().auth||''},150)" onkeydown="if(event.key=='Enter'){event.preventDefault();authFirst()}"><div id="auth_l" class="alist" style="display:none"></div></div>${e.auth=='Other'?I('auth_o','Authority name','Enter the name of the issuing authority',100):''}`:''}
- ${I('addr','Registered address - line 1','Street name or number, and building name or number',120)}${I('city','City','',60)}${S('emirate','Emirate',EMIR)}
+ <label>Registered Address</label><textarea id="ei_addr" rows="2" maxlength="200" placeholder="As shown on your VAT certificate" oninput="eiS('addr',this.value)" style="${IS}">${esc(e.addr||'')}</textarea>${e.addr_auto?'<small>Taken from your VAT certificate. Please check it and correct it if needed.</small>':''}${I('city','City','',60)}${S('emirate','Emirate',EMIR)}
  <label>Country</label><select id="ei_country" onchange="eiS('country',this.value,true)" style="${IS}"><option value="AE" ${e.country=='AE'?'selected':''}>AE - United Arab Emirates</option><option value="OTHER" ${e.country=='OTHER'?'selected':''}>Other country</option></select>${e.country=='OTHER'?I('country_o','Country name','',60):''}
- ${S('wave','E-invoicing wave',WAVES)}<small>Wave 1: Jan 2027, Wave 2: Jul 2027, Government: Oct 2027. Choose "I do not know" if you are not sure.</small>
+ ${S('wave','E-Invoicing Phase',WAVES)}<small>Wave 1: Jan 2027, Wave 2: Jul 2027, Government: Oct 2027.</small>
  ${co?S('fz','Is your company in a Free Zone?',['Yes','No'])+(e.fz=='Yes'?I('fz_name','Free Zone name','',80):''):''}
  <label>Mode of payment (select all that apply)</label><div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px">${PAYM.map(p=>`<label class="f" style="gap:6px;margin:0"><input type="checkbox" ${e.pay.includes(p)?'checked':''} onchange="eiPay('${p}',this.checked)"> ${p}</label>`).join('')}</div>${e.pay.includes('Other')?I('pay_o','Other mode of payment','',60):''}
- ${eiVerify(e)}${MODE=='einv'?'<div class="row"><span></span><button id="eis" onclick="eiSubmit()">Submit details</button></div>':'<div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div>'}<div class="err" id="e"></div>`}
+ <div id="w_v">${eiVerify(e)}</div>${MODE=='einv'?'<div class="row"><span></span><button id="eis" onclick="eiSubmit()">Submit details</button></div>':'<div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div>'}<div class="err" id="e"></div>`}
 function eiCheck(){const e=E(),co=!inv.tl_none;
  if(co?!/^\d{10}$/.test(e.tin||''):(e.tin&&!/^\d{10}$/.test(e.tin)))return'Enter the 10-digit Tax Identification Number (TIN).';
  if(!e.cit_reg)return'Select whether you are registered for Corporate Tax.';
  if(e.cit_reg=='Yes'&&!/^\d{10,15}$/.test(e.cit||''))return'Enter the Corporate Tax (CIT) TRN as shown on the certificate.';
- if(!e.ep_has)return'Select whether you have an E-invoicing Endpoint ID.';
- if((e.tin_auto||e.ep_auto)&&!e.verified)return'Please confirm that you have checked the TIN and the Endpoint ID.';
- if(e.ep_has=='I have an Endpoint ID'&&!(e.ep||'').trim())return'Enter your Endpoint ID.';
- if(e.ep_has=='I do not have one yet'&&!(e.ep_note||'').trim())return'Please give a brief explanation for not having an Endpoint ID yet.';
+ if(!e.ep_has)return'Select whether you have a Peppol ID.';
+ if(eiNeedsCheck(e)&&!e.verified)return'Please confirm that you have double-checked the TIN and the Peppol ID.';
+ if(hasEp(e)&&!(e.ep||'').trim())return'Enter your Peppol ID.';
+ if(e.ep_has=='I do not have one yet'&&!(e.ep_note||'').trim())return'Please give a brief explanation for not having a Peppol ID yet.';
  if(co&&!e.auth)return'Select the trade licence issuing authority.';
  if(co&&e.auth=='Other'&&!(e.auth_o||'').trim())return'Enter the name of the issuing authority.';
- if(!(e.addr||'').trim())return'Enter the registered address.';
+ if(!(e.addr||'').trim())return'Enter the Registered Address.';
  if(!(e.city||'').trim())return'Enter the city.';
  if(!e.emirate)return'Select the emirate.';
  if(e.country=='OTHER'&&!(e.country_o||'').trim())return'Enter the country.';
- if(!e.wave)return'Select the e-invoicing wave.';
+ if(!e.wave)return'Select the e-invoicing phase.';
  if(co&&!e.fz)return'Select whether the company is in a Free Zone.';
  if(co&&e.fz=='Yes'&&!(e.fz_name||'').trim())return'Enter the Free Zone name.';
  if(!e.pay.length)return'Select at least one mode of payment.';
