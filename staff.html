@@ -23,6 +23,15 @@ td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .m{color:var(--mut)}.bad{color:var(--bad)}.ok{color:var(--ok)}.c-pri{color:var(--pri)}.c-warn{color:var(--warn)}.c-ok{color:var(--ok)}.c-bad{color:var(--bad)}
 .msg{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--soft)}
 :focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+/* ---- professional look ---- */
+body{background:linear-gradient(180deg,#e6eef7 0,var(--bg) 260px) no-repeat;background-color:var(--bg)}
+.top{background:linear-gradient(135deg,#0b2a46,#0b4a7a);box-shadow:0 2px 12px rgba(11,42,70,.28);position:sticky;top:0;z-index:15}
+.card{box-shadow:0 1px 2px rgba(16,24,40,.05),0 2px 6px rgba(16,24,40,.05);border-radius:16px}
+.stat{position:relative;overflow:hidden;transition:transform .12s,box-shadow .12s;padding-left:20px}.stat:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(16,24,40,.1)}
+.stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line)}.stat.on::before{background:var(--pri)}
+.tw{max-height:72vh;overflow:auto;border:1px solid var(--line);border-radius:12px}th{background:var(--soft);position:sticky;top:0;z-index:1}td,th{padding:12px 14px}
+button{transition:filter .12s,transform .05s}button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}button.o:hover{background:var(--prib);filter:none}
+input:focus,select:focus,textarea:focus{border-color:var(--pri);box-shadow:0 0 0 3px var(--prib);outline:none}
 </style></head><body><div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
