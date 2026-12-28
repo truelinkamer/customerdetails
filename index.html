@@ -27,7 +27,8 @@ const app=$('app'),D={files:{},note:{},have:{},extra:[],man:{}},RAW={},DBG=new U
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=()=>new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
 const MODE=new URLSearchParams(location.search).get('m');
-async function einvMode(){app.innerHTML='<p class="s" style="text-align:center;margin-top:40px">Loading…</p>';
+async function einvMode(){try{const pr=await callOtp({party:'get'});if(pr&&pr.party=='supplier')PARTY='supplier'}catch(e){}
+app.innerHTML='<p class="s" style="text-align:center;margin-top:40px">Loading…</p>';
  const r=await callOtp({einv:'get'});
  if(!r||!r.ok){app.innerHTML='<h1>Link not available</h1><p class="s">'+esc((r&&r.error)||'This link is not active. Please contact us.')+'</p>';return}
  inv={tl_none:false,status:'accepted'};D.trn=r.trn||'';D.has={vat:!!r.has_vat,tl:!!r.has_tl};if(r.einv&&Object.keys(r.einv).length)D.ei=r.einv;step=3;render()}
@@ -42,7 +43,7 @@ async function init(){if(MODE=='einv')return einvMode();
  if(!inv)return app.innerHTML='<h1>Link not found</h1><p class="s">Ask us for a new link.</p>';
  const S=inv.status;
  if(S=='submitted')return app.innerHTML='<h1>Under review</h1><p class="s">Thank you. We received your documents and are checking them. We will email you.</p>';
- if(S=='accepted')return app.innerHTML=`<h1>${inv.kind=='existing'?'KYC updated':'Registration complete'}</h1><p class="s">${inv.kind=='existing'?'Your details with TRUE LINK are up to date.':'You are registered with TRUE LINK.'}<br>Customer name: <b>${esc(inv.legal_name)}</b><br>${inv.customer_id?'Customer ID: <b>'+esc(inv.customer_id)+'</b>':''}${inv.tasheel_id?'<br>Tasheel Customer ID: <b>'+esc(inv.tasheel_id)+'</b>':''}</p>`;
+ if(S=='accepted')return app.innerHTML=`<h1>${inv.kind=='existing'?(PARTY=='supplier'?'Information received':'KYC updated'):'Registration complete'}</h1><p class="s">${inv.kind=='existing'?'Your details with TRUE LINK are up to date.':'You are registered with TRUE LINK.'}<br>${PARTY=='supplier'?'Supplier':'Customer'} name: <b>${esc(inv.legal_name)}</b><br>${inv.customer_id?(PARTY=='supplier'?'Supplier':'Customer')+' ID: <b>'+esc(inv.customer_id)+'</b>':''}${inv.tasheel_id?'<br>Tasheel Customer ID: <b>'+esc(inv.tasheel_id)+'</b>':''}</p>`;
  if(S=='rejected')return app.innerHTML=`<h1>Registration not accepted</h1><p class="s">${esc(inv.admin_note)}</p>`;
  if(S=='info_needed'||S=='renewal'){Object.assign(D,{nm:inv.legal_name,ow:inv.owner_name,tl_no:inv.tl_no,tl_exp:inv.tl_expiry,eid_no:inv.eid_no,eid_exp:inv.eid_expiry,trn:inv.trn,mobile:inv.mobile,email:inv.email,vat:!!(inv.trn||inv.has_vat)});D.have={tl:inv.has_tl,eid:inv.has_eid,vat:inv.has_vat}}
  if(S=='new'){if(inv.email)D.email=inv.email;if(inv.legal_name){D.nm=inv.legal_name;if(inv.tl_none)D.ow=inv.legal_name}}
@@ -178,9 +179,9 @@ function render(){const nl=inv.tl_none;
  if(step==0)app.innerHTML=`<h1>What would you like to register for?</h1><p class="s">Choose one option to continue.</p>
  ${[['amer','AMER','Register for Amer services'],['tasheel','TASHEEL','Register for Tasheel services'],['both','AMER + TASHEEL','Register for both Amer and Tasheel']].map(([k,t,d])=>`<div class="opt ${D.svc==k?'on':''}" role="button" tabindex="0" onclick="D.svc='${k}';render()"><b>${t}</b><span>${d}</span></div>`).join('')}
  <div class="row"><span></span><button ${D.svc?'':'disabled'} onclick="go(1)">Next</button></div><div class="err" id="e"></div>`;
- if(step==2)app.innerHTML=`<h1>${ex()?'KYC update':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files.':'Attach your files.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
+ if(step==2)app.innerHTML=`<h1>${ex()?(PARTY=='supplier'?'Supplier Onboarding &amp; E-Invoicing Information Collection':'KYC update'):'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files.':'Attach your files.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
  <p class="tip" style="margin:0 0 8px"><b>Note:</b> All documents must be valid. Expired documents cannot be accepted.</p>
- ${ex()?`<p class="tip" style="margin:0 0 8px">As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our ${PARTY=='supplier'?'supplier':'customer'} records up to date. <b>Please submit your details by ${esc(CFG.deadline||'30 December 2026')}.</b></p>`:''}
+ ${ex()?`<p class="tip" style="margin:0 0 8px">${PARTY=='supplier'?'As part of our Supplier Onboarding &amp; E-Invoicing Information Collection, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our supplier records up to date.':'As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our customer records up to date.'} <b>Please submit your details by ${esc(CFG.deadline||'30 December 2026')}.</b></p>`:''}
  ${inv.customer_id?`<p class="tip" style="margin:0 0 8px">Customer ID: <b>${esc(inv.customer_id)}</b></p>`:''}
  ${['info_needed','renewal'].includes(inv.status)?`<p class="tip" style="color:var(--err)"><b>${inv.status=='renewal'?'Please update your documents':'More information needed'}:</b> ${esc(inv.admin_note)}</p>`:''}
  ${nl?'':up('f1','Trade licence copy','tl')}${up('f2',nl?'Owner’s Emirates ID copy':'Owner’s or Manager In-charge’s Emirates ID copy','eid')}${eidReq()}
@@ -257,7 +258,7 @@ function eiFromVat(g){const e=E();if(g.addr&&(!e.addr||e.addr_auto)){e.addr=g.ad
 const vatSelect=()=>`<label>Registered for VAT?</label><select id="vatq" onchange="vatSel(this.value)" style="${IS}"><option value="">Select</option><option value="yes" ${vq()=='yes'?'selected':''}>Yes</option><option value="no" ${vq()=='no'?'selected':''}>No</option></select>`;
 function vatSel(v){if(MODE!='einv')keep();if(v=='no'){vatPop();return}D.vatq=v;D.vat=v=='yes';saveP();render()}
 function vatPop(){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px';
- o.innerHTML=`<div role="dialog" aria-modal="true" style="background:var(--card);color:var(--ink);border-radius:16px;max-width:440px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35)"><h2 style="margin:0 0 8px;font-size:18px">Continue without a VAT certificate?</h2><p style="margin:0 0 10px;line-height:1.55">Please note that under the new e-invoicing rules effective 2027, a business without a VAT certificate will not be eligible to claim VAT.</p><p style="margin:0 0 16px;line-height:1.55">If you are registered for VAT, please close this message, select <b>Yes</b> and attach your VAT certificate.</p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="o" id="vp_c">Close</button><button id="vp_k">Continue without VAT certificate</button></div></div>`;
+ o.innerHTML=`<div role="dialog" aria-modal="true" style="background:var(--card);color:var(--ink);border-radius:16px;max-width:440px;width:100%;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.35)"><h2 style="margin:0 0 8px;font-size:18px">Continue without a VAT certificate?</h2><p style="margin:0 0 10px;line-height:1.55">${PARTY=='supplier'?'Please note that, without a valid VAT registration certificate, a business is not permitted to charge or collect VAT from its customers.':'Please note that under the new e-invoicing rules effective 2027, a business without a VAT certificate will not be eligible to claim VAT.'}</p><p style="margin:0 0 16px;line-height:1.55">If you are registered for VAT, please close this message, select <b>Yes</b> and attach your VAT certificate.</p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="o" id="vp_c">Close</button><button id="vp_k">Continue without VAT certificate</button></div></div>`;
  document.body.appendChild(o);
  o.querySelector('#vp_c').onclick=()=>{o.remove();D.vatq='';D.vat=false;saveP();render()};
  o.querySelector('#vp_k').onclick=()=>{o.remove();D.vatq='no';D.vat=false;saveP();render()}}
@@ -304,7 +305,7 @@ function eiStep(){const e=E();eiPrefill(e);const co=!inv.tl_none,vr=vatReg(),
  <label>Country</label><select id="ei_country" onchange="eiS('country',this.value,true)" style="${IS}"><option value="AE" ${e.country=='AE'?'selected':''}>AE - United Arab Emirates</option><option value="OTHER" ${e.country=='OTHER'?'selected':''}>Other country</option></select>${e.country=='OTHER'?I('country_o','Country name','',60):''}
  ${S('wave','E-Invoicing Phase',WAVES)}<small>Phase 1: Jan 2027, Phase 2: Jul 2027, Government: Oct 2027.</small>${ph1?`<div class="tip" style="margin:6px 0 0;background:var(--warnb);color:var(--warn);border-color:var(--warn)"><b>VAT certificate required.</b> Phase 1 applies from January 2027 and requires a valid VAT registration. Please attach your VAT certificate to continue. <button class="o s" type="button" onclick="eiAttachVat()">Attach VAT certificate</button></div>`:''}
  ${co?S('fz','Is your company in a Free Zone?',['Yes','No'])+(e.fz=='Yes'?I('fz_name','Free Zone name','',80):''):''}
- <label>Mode of payment (select all that apply)</label><div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px">${PAYM.map(p=>`<label class="f" style="gap:6px;margin:0"><input type="checkbox" ${e.pay.includes(p)?'checked':''} onchange="eiPay('${p}',this.checked)"> ${p}</label>`).join('')}</div>${e.pay.includes('Other')?I('pay_o','Other mode of payment','',60):''}
+ ${PARTY=='supplier'?'':`<label>Mode of payment (select all that apply)</label><div style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px">${PAYM.map(p=>`<label class="f" style="gap:6px;margin:0"><input type="checkbox" ${e.pay.includes(p)?'checked':''} onchange="eiPay('${p}',this.checked)"> ${p}</label>`).join('')}</div>${e.pay.includes('Other')?I('pay_o','Other mode of payment','',60):''}`}
  <div id="w_v">${eiVerify(e)}</div>${MODE=='einv'?'<div class="row"><span></span><button id="eis" onclick="eiSubmit()">Submit details</button></div>':'<div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div>'}<div class="err" id="e"></div>`}
 function eiCheck(){const e=E(),co=!inv.tl_none,vr=vatReg();
  if(MODE=='einv'&&!(D.has&&D.has.vat)&&!vq())return'Please select whether you are registered for VAT.';
@@ -325,10 +326,10 @@ function eiCheck(){const e=E(),co=!inv.tl_none,vr=vatReg();
  if(/^Phase 1/.test(e.wave)&&!certOk())return'For Phase 1, please attach your VAT certificate.';
  if(co&&!e.fz)return'Select whether the company is in a Free Zone.';
  if(co&&e.fz=='Yes'&&!(e.fz_name||'').trim())return'Enter the Free Zone name.';
- if(!e.pay.length)return'Select at least one mode of payment.';
- if(e.pay.includes('Other')&&!(e.pay_o||'').trim())return'Enter the other mode of payment.';
+ if(PARTY!='supplier'){if(!e.pay.length)return'Select at least one mode of payment.';
+  if(e.pay.includes('Other')&&!(e.pay_o||'').trim())return'Enter the other mode of payment.'}
  e.vat_reg=vr;return''}
-function go(n){keep();const e=$('e');if(inv&&inv.tl_none&&n==3)n=n>step?4:2;
+function go(n){keep();const e=$('e');if(PARTY=='supplier'&&step==2&&n>step&&D.vat&&!(D.files.vat||D.have.vat)){vatPop();return}if(inv&&inv.tl_none&&n==3)n=n>step?4:2;
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
   if(step==2){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
@@ -377,7 +378,7 @@ async function submit(){if(D.chg){$('e').style.color='var(--err)';$('e').textCon
  if(error)throw error;if(!data)throw{message:'This link was already used. If you have just submitted, your registration was already received.'};
  try{localStorage.removeItem('tlp_'+T)}catch(e){}
  sha(en()+ar()+[D.nm,D.ow,D.eid_no,D.email].join('|')).then(h=>sb.functions.invoke(CFG.mail||'notify',{body:{token:T,hash:h}}));
- app.innerHTML=`<h1>Thank you</h1><p class="s">${ex()?'Your KYC update (documents and declaration) was received.':'Your documents and declaration were received.'} We will check it and email you the result.</p>`}
+ app.innerHTML=`<h1>Thank you</h1><p class="s">${ex()?(PARTY=='supplier'?'Your information (documents and declaration) was received.':'Your KYC update (documents and declaration) was received.'):'Your documents and declaration were received.'} We will check it and email you the result.</p>`}
  catch(x){console.error(x);b.disabled=false;b.textContent='Submit';const g=x&&x.message||'',net=isNet(g),e=$('e');
  const probe=await fetch(CFG.url+'/rest/v1/',{headers:{apikey:CFG.key}}).then(r=>'yes (HTTP '+r.status+')').catch(()=>'NO');
  e.style.whiteSpace='pre-wrap';
