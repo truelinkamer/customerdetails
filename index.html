@@ -180,7 +180,7 @@ function render(){const nl=inv.tl_none;
  <div class="row"><span></span><button ${D.svc?'':'disabled'} onclick="go(1)">Next</button></div><div class="err" id="e"></div>`;
  if(step==2)app.innerHTML=`<h1>${ex()?'KYC update':'Upload documents'}</h1><p class="s">${ex()?'Attach your updated files.':'Attach your files.'} Your details are filled in automatically from the attachments, so please check them. JPG, PNG or PDF, maximum 10 MB.</p>
  <p class="tip" style="margin:0 0 8px"><b>Note:</b> All documents must be valid. Expired documents cannot be accepted.</p>
- ${ex()?`<p class="tip" style="margin:0 0 8px">As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our customer records up to date. <b>Please submit your details by ${esc(CFG.deadline||'20 December 2026')}.</b></p>`:''}
+ ${ex()?`<p class="tip" style="margin:0 0 8px">As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our ${PARTY=='supplier'?'supplier':'customer'} records up to date. <b>Please submit your details by ${esc(CFG.deadline||'30 December 2026')}.</b></p>`:''}
  ${inv.customer_id?`<p class="tip" style="margin:0 0 8px">Customer ID: <b>${esc(inv.customer_id)}</b></p>`:''}
  ${['info_needed','renewal'].includes(inv.status)?`<p class="tip" style="color:var(--err)"><b>${inv.status=='renewal'?'Please update your documents':'More information needed'}:</b> ${esc(inv.admin_note)}</p>`:''}
  ${nl?'':up('f1','Trade licence copy','tl')}${up('f2',nl?'Owner’s Emirates ID copy':'Owner’s or Manager In-charge’s Emirates ID copy','eid')}${eidReq()}
