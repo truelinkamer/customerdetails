@@ -86,8 +86,13 @@ const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|
 function parse(k,t){if(k=='cit'){const m=/(?:corporate\s*tax[\s\S]{0,80}?(?:registration\s*)?(?:number|no\.?|trn)|\bTRN\b)[\s:.\-]*(\d[\d\s]{12,18})/i.exec(t);return m?{no:m[1].replace(/\D/g,'').slice(0,15)}:{}}
 const g={};
  if(k=='vat'){const m=/(?:TRN|tax\s*registration\s*(?:number|no\.?))[^0-9]{0,40}((?:\d\s?){15})/i.exec(t)||/\b(1\s?0\s?0(?:\s?\d){12})\b/.exec(t);if(m)g.no=m[1].replace(/\D/g,'');
-  const nmm=/(?:legal\s*name(?:\s*of\s*(?:the\s*)?(?:entity|taxable\s*person))?|name\s*of\s*(?:the\s*)?(?:entity|taxable\s*person)|taxable\s*person(?:'s)?\s*name)[\s:.\-\/]*([^\n]{3,120})/i.exec(t);
-  if(nmm){const v=clean(nmm[1]).replace(/\s*[\/\-]?\s*(?:tax\s*registration|trn\b|registered|effective).*$/i,'').trim();if(v.length>2)g.nm=v.slice(0,120)}
+  let nm='';const NR=/legal\s*name\s*of\s*(?:the\s*)?entity\s*(?:\(\s*(english|arabic)\s*\))?[\s:.\-\/]*([^\n]{3,160})/gi;let q;
+  while(q=NR.exec(t)){const lang=(q[1]||'').toLowerCase();if(lang=='arabic')continue;
+   const v=clean(q[2]).replace(/\s*(?:legal\s*name|\(\s*(?:english|arabic)\s*\)|tax\s*registration|trn\b|registered|effective).*$/i,'').replace(/^[\s.\-\/()]+|[\s.\-\/(]+$/g,'').trim();
+   if(/[A-Za-z]{3}/.test(v)){if(lang=='english'){nm=v;break}if(!nm)nm=v}}
+  if(!nm){const nmm=/(?:name\s*of\s*(?:the\s*)?(?:entity|taxable\s*person)|taxable\s*person(?:'s)?\s*name)[\s:.\-\/]*([^\n]{3,120})/i.exec(t);
+   if(nmm){const v=clean(nmm[1]).replace(/\(\s*(?:english|arabic)\s*\)/ig,'').replace(/\s*[\/\-]?\s*(?:tax\s*registration|trn\b|registered|effective).*$/i,'').replace(/^[\s.\-\/()]+|[\s.\-\/(]+$/g,'').trim();if(/[A-Za-z]{3}/.test(v))nm=v}}
+  if(nm.length>2)g.nm=nm.slice(0,120);
   const a=/registered\s*address[\s:.\-\/]*([\s\S]{5,260}?)(?=\n\s*(?:effective|tax\s*period|date\s*of|issue|legal|first|vat\s*return|trn|tax\s*registration|stagger|period)|$)/i.exec(t);
   if(a){const v=clean(a[1]).replace(/\s*[\/\-]?\s*(?:effective|tax\s*period|date\s*of|issue\s*date|first\s+vat|vat\s*return|trn\b|legal)\b.*$/i,'').replace(/^\s*(?:and\s+)?contact(?:\s+details)?\s*[:\-]?\s*/i,'').replace(/\s*\+?\d[\d\s\-]{8,}\s*$/,'').replace(/[\s\/\-,]+$/,'').slice(0,200);if(v.length>5)g.addr=v}return g}
  if(k=='eid'){
@@ -164,7 +169,7 @@ const dmy=v=>v?v.split('-').reverse().join('/'):'';
 const nmKey=x=>String(x||'').toUpperCase().replace(/&/g,' AND ').replace(/[^A-Z0-9 ]/g,' ').replace(/\b(L\s?L\s?C|LLC|LTD|LIMITED|FZE|FZCO|FZ|FZLLC|CO|COMPANY|INC|PJSC|PSC|EST|ESTABLISHMENT|THE|AND|SOLE|PROPRIETORSHIP|BRANCH|OF|DMCC)\b/g,' ').replace(/\s+/g,' ').trim();
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]==b[j-1]?0:1));p=c}return p[n]}
 const nmSame=(a,b)=>{const x=nmKey(a),y=nmKey(b);if(!x||!y||x==y)return true;if(1-lev(x,y)/Math.max(x.length,y.length)>=.85)return true;const tx=new Set(x.split(' ')),ty=new Set(y.split(' '));return[...tx].filter(t=>ty.has(t)).length/Math.max(tx.size,ty.size)>=.8};
-const nmMismatch=()=>!!(D.vat&&D.vatName&&D.nm&&!nmSame(D.vatName,D.nm));
+const nmMismatch=()=>!!(D.vat&&D.vatName&&/[A-Za-z]{3}/.test(D.vatName)&&D.nm&&!nmSame(D.vatName,D.nm));
 const nmAcked=()=>D.nmAckFor===(D.vatName+'|'+D.nm);
 const nmMsg='The name on your VAT certificate does not match your company name. Please attach the correct certificate, or choose "Continue with this certificate".';
 const nmBox=()=>{if(!nmMismatch())return'';
