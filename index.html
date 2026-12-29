@@ -31,9 +31,9 @@ async function einvMode(){try{const pr=await callOtp({party:'get'});if(pr&&pr.pa
 app.innerHTML='<p class="s" style="text-align:center;margin-top:40px">Loading…</p>';
  const r=await callOtp({einv:'get'});
  if(!r||!r.ok){app.innerHTML='<h1>Link not available</h1><p class="s">'+esc((r&&r.error)||'This link is not active. Please contact us.')+'</p>';return}
- inv={tl_none:false,status:'accepted'};D.trn=r.trn||'';D.has={vat:!!r.has_vat,tl:!!r.has_tl};if(r.einv&&Object.keys(r.einv).length)D.ei=r.einv;step=3;render()}
+ inv={tl_none:false,status:'accepted'};D.nm=r.name||'';D.trn=r.trn||'';D.has={vat:!!r.has_vat,tl:!!r.has_tl};if(r.einv&&Object.keys(r.einv).length)D.ei=r.einv;step=3;render()}
 async function eiSubmit(){const m=eiCheck(),e=$('e');if(m){e.textContent=m;return}
- const b=$('eis');b.disabled=true;b.textContent='Sending…';E().vat_trn=D.trn||'';const r=await callOtp({einv:'save',d:E()});
+ const b=$('eis');b.disabled=true;b.textContent='Sending…';E().vat_trn=D.trn||'';E().name_mismatch=nmFlag();const r=await callOtp({einv:'save',d:E()});
  if(r&&r.ok){try{localStorage.removeItem('tlp_'+T)}catch(x){}app.innerHTML='<h1>Thank you</h1><p class="s">We received your e-invoicing details. You do not need to do anything else.</p>'}
  else{b.disabled=false;b.textContent='Submit details';e.textContent=(r&&r.error)||'Could not save. Please try again.'}}
 async function init(){if(MODE=='einv')return einvMode();
@@ -86,6 +86,8 @@ const clean=s=>(s||'').split(/\s+(?:licen[cs]e|legal|issue|expir|regist|address|
 function parse(k,t){if(k=='cit'){const m=/(?:corporate\s*tax[\s\S]{0,80}?(?:registration\s*)?(?:number|no\.?|trn)|\bTRN\b)[\s:.\-]*(\d[\d\s]{12,18})/i.exec(t);return m?{no:m[1].replace(/\D/g,'').slice(0,15)}:{}}
 const g={};
  if(k=='vat'){const m=/(?:TRN|tax\s*registration\s*(?:number|no\.?))[^0-9]{0,40}((?:\d\s?){15})/i.exec(t)||/\b(1\s?0\s?0(?:\s?\d){12})\b/.exec(t);if(m)g.no=m[1].replace(/\D/g,'');
+  const nmm=/(?:legal\s*name(?:\s*of\s*(?:the\s*)?(?:entity|taxable\s*person))?|name\s*of\s*(?:the\s*)?(?:entity|taxable\s*person)|taxable\s*person(?:'s)?\s*name)[\s:.\-\/]*([^\n]{3,120})/i.exec(t);
+  if(nmm){const v=clean(nmm[1]).replace(/\s*[\/\-]?\s*(?:tax\s*registration|trn\b|registered|effective).*$/i,'').trim();if(v.length>2)g.nm=v.slice(0,120)}
   const a=/registered\s*address[\s:.\-\/]*([\s\S]{5,260}?)(?=\n\s*(?:effective|tax\s*period|date\s*of|issue|legal|first|vat\s*return|trn|tax\s*registration|stagger|period)|$)/i.exec(t);
   if(a){const v=clean(a[1]).replace(/\s*[\/\-]?\s*(?:effective|tax\s*period|date\s*of|issue\s*date|first\s+vat|vat\s*return|trn\b|legal)\b.*$/i,'').replace(/^\s*(?:and\s+)?contact(?:\s+details)?\s*[:\-]?\s*/i,'').replace(/\s*\+?\d[\d\s\-]{8,}\s*$/,'').replace(/[\s\/\-,]+$/,'').slice(0,200);if(v.length>5)g.addr=v}return g}
  if(k=='eid'){
@@ -136,7 +138,7 @@ async function pick(el,k){let f=el.files[0];if(!f)return;if(f.size>10485760){ale
  if(k=='sig'){D.files.sig=f;render();return}
  keep();D.files[k]=f;D.note[k]='Reading your document… this can take up to a minute.';render();
  let g={};try{g=await extract(f,k)}catch(x){}
- keep();if(k=='tl'){D.tl_no='';D.tl_exp=''}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl')eiFromTl(g);if(k=='vat')eiFromVat(g);if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
+ keep();if(k=='tl'){D.tl_no='';D.tl_exp=''}if(k=='eid'){D.eid_no='';D.eid_exp=''}apply(k,g);if(k=='tl')eiFromTl(g);if(k=='vat'){D.vatName=g.nm||'';eiFromVat(g)}if(k=='tl'){D.man.tl_no=!g.no;D.man.tl_exp=!g.exp;D.man.tl=D.man.tl_no||D.man.tl_exp}else if(k=='eid')D.man.eid=!g.no||!g.exp;const full=k=='vat'?g.no:k=='tl'?g.no&&g.exp:g.no&&g.exp&&g.nm;
  D.note[k]=full?'We filled in what we could read. Please check the details below.':'⚠ '+(k=='vat'?'We could not read the TRN. Please attach a clearer copy or type the TRN below.':k=='eid'?'We could not read this Emirates ID clearly. Please crop the picture so only the card is visible, or attach the PDF copy. If it still cannot be read, you can request manual entry below.':'We could not read '+(!g.no&&!g.exp?'the licence number and expiry date':!g.no?'the licence number':'the expiry date')+' clearly. Please attach a clearer copy or the PDF. If it still cannot be read, you can type '+(!g.no&&!g.exp?'them':'it')+' yourself.');
  if(step==2)render()}
 const low=v=>String(v||'').trim().toLowerCase();
@@ -159,6 +161,19 @@ const needSvc=()=>inv&&inv.status=='new'&&inv.kind!='existing'&&!inv.services&&P
 const SVL={amer:'AMER',tasheel:'TASHEEL',both:'AMER + TASHEEL'};
 const tlNo=()=>D.man.tl_no?`<label>Trade licence number</label><input type="text" id="tl_no" value="${esc(D.tl_no)}" oninput="caps(this)" placeholder="Type exactly as on your licence" style="text-transform:uppercase"><small>We could not read this number from your document. Please enter it exactly as shown on the licence.</small>`:`<label>Trade licence number</label><input type="text" id="tl_no" readonly tabindex="-1" value="${esc(D.tl_no)}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed">`;
 const dmy=v=>v?v.split('-').reverse().join('/'):'';
+const nmKey=x=>String(x||'').toUpperCase().replace(/&/g,' AND ').replace(/[^A-Z0-9 ]/g,' ').replace(/\b(L\s?L\s?C|LLC|LTD|LIMITED|FZE|FZCO|FZ|FZLLC|CO|COMPANY|INC|PJSC|PSC|EST|ESTABLISHMENT|THE|AND|SOLE|PROPRIETORSHIP|BRANCH|OF|DMCC)\b/g,' ').replace(/\s+/g,' ').trim();
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]==b[j-1]?0:1));p=c}return p[n]}
+const nmSame=(a,b)=>{const x=nmKey(a),y=nmKey(b);if(!x||!y||x==y)return true;if(1-lev(x,y)/Math.max(x.length,y.length)>=.85)return true;const tx=new Set(x.split(' ')),ty=new Set(y.split(' '));return[...tx].filter(t=>ty.has(t)).length/Math.max(tx.size,ty.size)>=.8};
+const nmMismatch=()=>!!(D.vat&&D.vatName&&D.nm&&!nmSame(D.vatName,D.nm));
+const nmAcked=()=>D.nmAckFor===(D.vatName+'|'+D.nm);
+const nmMsg='The name on your VAT certificate does not match your company name. Please attach the correct certificate, or choose "Continue with this certificate".';
+const nmBox=()=>{if(!nmMismatch())return'';
+ if(nmAcked())return`<div class="tip" style="margin-top:8px"><b>Noted.</b> You chose to continue with this certificate. Our team will be notified and may contact you to confirm.</div>`;
+ return`<div class="tip" style="margin-top:8px;background:var(--warnb);color:var(--warn);border-color:var(--warn)"><b>The name does not match.</b> The name on your VAT certificate is <b>${esc(D.vatName)}</b>, but your company name is <b>${esc(D.nm)}</b>. Please make sure you have attached the correct certificate.<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="o s" type="button" onclick="nmReplace()">Attach a different certificate</button><button class="s" type="button" onclick="nmContinue()">Continue with this certificate</button></div></div>`};
+function nmReplace(){D.files.vat=null;D.have.vat=false;D.trn='';D.vatName='';D.vatRead=false;if(D.ei&&D.ei.docs)delete D.ei.docs.vat;saveP();render()}
+function nmContinue(){D.nmAckFor=D.vatName+'|'+D.nm;render()}
+const nmFlag=()=>nmMismatch()?{vat:D.vatName,company:D.nm,ack:true}:null;
+const noEid=()=>PARTY=='supplier'&&!inv.tl_none;
 const eidOpen=()=>!!D.man.eid&&D.eidState=='approved';
 const eidNo=()=>eidOpen()?`<label>Emirates ID number</label><input type="text" id="eid_no" value="${esc(D.eid_no)}" oninput="caps(this)" placeholder="784-XXXX-XXXXXXX-X" style="text-transform:uppercase"><small>Manual entry was approved by our team. Enter the number exactly as shown on the card.</small>`:`<label>Emirates ID number</label><input type="text" id="eid_no" readonly tabindex="-1" value="${esc(D.eid_no)}" placeholder="Read from your document" style="background:var(--soft);cursor:not-allowed">`;
 const eidReq=()=>{if(!(D.files.eid||D.have.eid)||!D.man.eid||D.eidState=='approved')return'';
@@ -184,35 +199,35 @@ function render(){const nl=inv.tl_none;
  ${ex()?`<p class="tip" style="margin:0 0 8px">${PARTY=='supplier'?'As part of our Supplier Onboarding &amp; E-Invoicing Information Collection, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our supplier records up to date.':'As part of our KYC (Know Your Customer) update, and the UAE&rsquo;s move to electronic invoicing (e-invoicing), we are bringing our customer records up to date.'} <b>Please submit your details by ${esc(CFG.deadline||'30 December 2026')}.</b></p>`:''}
  ${inv.customer_id?`<p class="tip" style="margin:0 0 8px">Customer ID: <b>${esc(inv.customer_id)}</b></p>`:''}
  ${['info_needed','renewal'].includes(inv.status)?`<p class="tip" style="color:var(--err)"><b>${inv.status=='renewal'?'Please update your documents':'More information needed'}:</b> ${esc(inv.admin_note)}</p>`:''}
- ${nl?'':up('f1','Trade licence copy','tl')}${up('f2',nl?'Owner’s Emirates ID copy':'Owner’s or Manager In-charge’s Emirates ID copy','eid')}${eidReq()}
- <div style="margin-top:20px">${vatSelect()}</div>${D.vat?up('f3','VAT certificate','vat'):''}
+ ${nl?'':up('f1','Trade licence copy','tl')}${noEid()?'':up('f2',nl?'Owner’s Emirates ID copy':'Owner’s or Manager In-charge’s Emirates ID copy','eid')+eidReq()}
+ <div style="margin-top:20px">${vatSelect()}</div>${D.vat?up('f3','VAT certificate','vat')+nmBox():''}
  ${['info_needed','renewal'].includes(inv.status)?`<label>Additional documents (optional)</label><label class="up" for="f4">${D.extra.length?D.extra.map(f=>esc(f.name)).join(', '):'Click to upload'}<input id="f4" type="file" multiple accept=".jpg,.jpeg,.png,.pdf" onchange="pickX(this)"></label>`:''}
  <p class="tip">Details below are read from your files. Correct anything that looks wrong.</p>
  ${nl?inp('ow','Customer name (as on Emirates ID)'):inp('nm','Company / customer name')+inp('ow','Owner / Manager In-charge full name')}
  ${nl?'':tlNo()+inp('tl_exp','Trade licence expiry date','date')}
- ${eidNo()}${inp('eid_exp','Emirates ID expiry date','date')}${D.vat?inp('trn','TRN (Tax Registration Number)'):''}
+ ${noEid()?'':eidNo()+inp('eid_exp','Emirates ID expiry date','date')}${D.vat?inp('trn','TRN (Tax Registration Number)'):''}
  <div class="row"><button class="o" onclick="go(1)">Back</button><button id="nx" onclick="go(3)">Next</button></div><div class="err" id="e"></div>`;
  if(step==1)app.innerHTML=`<h1>Verify your email</h1><p class="s">Enter your mobile number and email address. We will email you a 6-digit code. If you leave this page to check your email, open your link again and enter the same code. It stays valid for 10 minutes.</p>
- ${`<label>Mobile number</label><input type="tel" id="mobile" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="05XXXXXXXX" value="${esc(D.mobile)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10);chk()"><small>10 digits, starting with 05.</small>`}${inp('email','Email address','email')}<div id="vs"></div>
+ ${`<label>Mobile number</label><input type="tel" id="mobile" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="05XXXXXXXX" value="${esc(D.mobile)}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10);chk()"><small>10 digits, starting with 05.</small>`}${inp('email','Email address','email')}${inv.kind=='existing'?'<small>This is the email address we currently hold for you. If you would like to update it, enter your new email address here. We will send a verification code to the new address and update our records once it is verified.</small>':''}<div id="vs"></div>
  <div class="row">${needSvc()?'<button class="o" onclick="go(0)">Back</button>':'<span></span>'}<button onclick="go(2)">Next</button></div><div class="err" id="e"></div>`;
  if(step==3)app.innerHTML=eiStep();
  if(step==4)app.innerHTML=`<h1>Review and confirm</h1>
  <div class="rv">${PARTY=='supplier'?'<span>Registering as</span><b>Supplier</b>':''}${D.svc?`<span>Registering for</span><b>${SVL[D.svc]}</b>`:''}<span>${nl?'Customer name':'Company / customer name'}</span><b>${esc(D.nm)}</b>${nl?'':`<span>Owner / Manager In-charge</span><b>${esc(D.ow)}</b>`}
  ${nl?'':`<span>Trade licence number / expiry</span><b>${esc(D.tl_no)} / ${esc(D.tl_exp)}</b>`}
- <span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>
+ ${noEid()?'':`<span>Emirates ID number / expiry</span><b>${esc(D.eid_no)} / ${esc(D.eid_exp)}</b>`}
  ${D.vat?`<span>VAT TRN</span><b>${esc(D.trn)}</b>`:''}<span>Files</span><b>${nl?'':fn('tl')+'<br>'}${fn('eid')}${D.vat?'<br>'+fn('vat'):''}${D.extra.length?'<br>+ '+D.extra.length+' additional':''}</b><span>Mobile / Email</span><b>${esc(D.mobile)} / ${esc(D.email)}</b></div><div id="em"></div>
  <label>Declaration</label><div class="decl" tabindex="0"><div>${en()}</div><div>${ar()}</div></div>
  <label style="display:flex;gap:10px;font-weight:400"><input type="checkbox" id="ag" ${D.ag?'checked':''} onchange="D.ag=this.checked;$('sub').disabled=!D.ag"> I have read and accept this declaration and confirm I am legally authorised to ${nl?'accept it':'sign for the company'}.</label>
  <label>Comments (optional)</label><textarea id="cm" rows="3" maxlength="1000" placeholder="Anything you would like to tell us" oninput="D.cm=this.value" style="${IS}">${esc(D.cm||'')}</textarea>
  <div class="row"><button class="o" onclick="go(3)">Back</button><button id="sub" ${D.ag?'':'disabled'} onclick="submit()">Submit</button></div><div class="err" id="e"></div>`}
 function enS(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`,co=CFG.company,ind=inv.tl_none;return `<p>${ind?`I, ${o}, hereby confirm and declare to <b>${co}</b> (“True Link”) that:`:`I, ${o}, owner / manager in-charge of ${n}, hereby confirm and declare to <b>${co}</b> (“True Link”), on behalf of ${n} and in my personal capacity, that:`}</p>
-<p>1. All information and documents provided in this registration form, including the trade licence, Emirates ID, VAT and Corporate Tax details and the e-invoicing details, are true, accurate, complete and up to date.</p>
+<p>1. All information and documents provided in this registration form, including the trade licence, ${noEid()?'':'Emirates ID, '}VAT and Corporate Tax details and the e-invoicing details, are true, accurate, complete and up to date.</p>
 <p>2. I am legally authorised to provide this information and to sign this declaration${ind?'':` on behalf of ${n}`}.</p>
 <p>3. I will inform True Link in writing, without delay, of any change to these details or documents, including any expiry or renewal.</p>
 <p>4. True Link may rely on this information, and may verify it with the relevant authorities, for supplier onboarding, payment and e-invoicing purposes.</p>
 <p>I acknowledge that this declaration is made voluntarily and with full legal awareness of its implications, and that I may be held responsible for any false or misleading information provided.</p><p>Signed electronically in the Emirate of Dubai, UAE, on ${fmt()}.</p>`}
 function arS(){const n=`<b>${esc(D.nm)}</b>`,o=`<b>${esc(D.ow)}</b>`,co=esc(CFG.company),ind=inv.tl_none;return `<p>${ind?`أقرّ أنا ${o}، وأُقرّ لدى <b>${co}</b> («الشركة») بما يلي:`:`أقرّ أنا ${o}، مالك / المدير المسؤول عن ${n}، وأُقرّ لدى <b>${co}</b> («الشركة») نيابةً عن المنشأة المذكورة وبصفتي الشخصية بما يلي:`}</p>
-<p>1. أن جميع المعلومات والمستندات المقدّمة في نموذج التسجيل هذا، بما في ذلك الرخصة التجارية والهوية الإماراتية وبيانات ضريبة القيمة المضافة وضريبة الشركات وبيانات الفوترة الإلكترونية، صحيحة ودقيقة وكاملة ومحدّثة.</p>
+<p>1. أن جميع المعلومات والمستندات المقدّمة في نموذج التسجيل هذا، بما في ذلك الرخصة التجارية ${noEid()?'':'والهوية الإماراتية '}وبيانات ضريبة القيمة المضافة وضريبة الشركات وبيانات الفوترة الإلكترونية، صحيحة ودقيقة وكاملة ومحدّثة.</p>
 <p>2. أنني مخوّل قانوناً بتقديم هذه المعلومات وبالتوقيع على هذا الإقرار${ind?'':` نيابةً عن ${n}`}.</p>
 <p>3. أنني سأُبلغ الشركة كتابياً ودون تأخير بأي تغيير يطرأ على هذه البيانات أو المستندات، بما في ذلك انتهاء صلاحيتها أو تجديدها.</p>
 <p>4. أنه يجوز للشركة الاعتماد على هذه المعلومات والتحقق منها لدى الجهات المختصة لأغراض تسجيل الموردين والمدفوعات والفوترة الإلكترونية.</p>
@@ -265,7 +280,7 @@ function vatPop(){const o=document.createElement('div');o.style.cssText='positio
 function eiAttachVat(){D.vatq='yes';D.vat=true;saveP();if(MODE=='einv')render();else go(2)}
 const eiUp=()=>{if(MODE!='einv')return'';const h=D.has||{},r=D.eir||{},nv=!h.vat,nt=!h.tl;if(!nv&&!nt)return'';
  const fb=(k,l)=>`<label>${l}</label><input type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="eiRead(this,'${k}')"><div class="s" style="margin-top:4px">${esc(r[k]||'')}</div>`;
- return `<div class="tip" style="margin:10px 0"><b>Documents we do not have on file.</b> Attach ${nv&&nt?'them':'it'} and we will fill in the details for you. ${nv&&nt?'They':'It'} will be saved with your record.${nv?vatSelect()+(vq()=='yes'?fb('vat','VAT certificate'):''):''}${nt?fb('tl','Trade licence'):''}</div>`};
+ return `<div class="tip" style="margin:10px 0"><b>Documents we do not have on file.</b> Attach ${nv&&nt?'them':'it'} and we will fill in the details for you. ${nv&&nt?'They':'It'} will be saved with your record.${nv?vatSelect()+(vq()=='yes'?fb('vat','VAT certificate')+nmBox():''):''}${nt?fb('tl','Trade licence'):''}</div>`};
 async function eiUpload(f,k){const path=`${T}/${k}-${Date.now()}-${f.name.replace(/[^\w.-]/g,'_')}`;
  for(let i=0;i<2;i++){try{const{error}=await sb.storage.from('docs').upload(path,f);if(!error)return path;if(!isNet(error.message))throw error}catch(e){if(!isNet(e&&e.message))throw e}await new Promise(r=>setTimeout(r,800))}
  await rawUp(path,f);return path}
@@ -274,7 +289,7 @@ async function eiRead(el,k){let f=el.files[0];if(!f)return;D.eir=D.eir||{};
  D.eir[k]='Reading...';render();
  try{f=await stable(f)}catch(x){}
  try{const g=await extract(f,k),e=E();
-  if(k=='vat'){if(g.no){D.trn=String(g.no);D.vatRead=true;eiFromVat(g);D.eir.vat='Read: TRN '+g.no+(g.addr?' and the registered address':'')}else D.eir.vat='Could not read the TRN from this file. Please enter the details yourself.'}
+  if(k=='vat'){if(g.no){D.trn=String(g.no);D.vatRead=true;D.vatName=g.nm||'';eiFromVat(g);D.eir.vat='Read: TRN '+g.no+(g.addr?' and the registered address':'')}else D.eir.vat='Could not read the TRN from this file. Please enter the details yourself.'}
   else if(k=='tl'){if(g.auth||g.exp||g.nm){eiFromTl(g);D.eir.tl='Read'+(g.auth?': '+g.auth:'')}else D.eir.tl='Could not read the licence. Please select the authority yourself.'}
   else if(k=='cit'){if(g.no){e.cit=String(g.no);D.eir.cit='Read: Corporate Tax TRN '+g.no}else D.eir.cit='Could not read the TRN from this file. Please enter it yourself.'}
   if(MODE=='einv'){e.docs=e.docs||{};e.docs[k]=await eiUpload(f,k)}
@@ -309,6 +324,7 @@ function eiStep(){const e=E();eiPrefill(e);const co=!inv.tl_none,vr=vatReg(),
  <div id="w_v">${eiVerify(e)}</div>${MODE=='einv'?'<div class="row"><span></span><button id="eis" onclick="eiSubmit()">Submit details</button></div>':'<div class="row"><button class="o" onclick="go(2)">Back</button><button onclick="go(4)">Next</button></div>'}<div class="err" id="e"></div>`}
 function eiCheck(){const e=E(),co=!inv.tl_none,vr=vatReg();
  if(MODE=='einv'&&!(D.has&&D.has.vat)&&!vq())return'Please select whether you are registered for VAT.';
+ if(MODE=='einv'&&nmMismatch()&&!nmAcked())return nmMsg;
  if(vr&&!/^\d{10}$/.test(e.tin||''))return'Enter the 10-digit Tax Identification Number (TIN).';
  if(!e.cit_reg)return'Select whether you are registered for Corporate Tax.';
  if(e.cit_reg=='Yes'&&!/^\d{10,15}$/.test(e.cit||''))return'Enter the Corporate Tax (CIT) TRN as shown on the certificate.';
@@ -332,9 +348,9 @@ function eiCheck(){const e=E(),co=!inv.tl_none,vr=vatReg();
 function go(n){keep();const e=$('e');if(PARTY=='supplier'&&step==2&&n>step&&D.vat&&!(D.files.vat||D.have.vat)){vatPop();return}if(inv&&inv.tl_none&&n==3)n=n>step?4:2;
  if(n>step){let m='';
   if(step==0){if(!D.svc)m='Please choose an option.';else sb.rpc('set_services',{t:T,s:D.svc})}
-  if(step==2){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
+  if(step==2){const t=today();if((!inv.tl_none&&D.tl_exp&&D.tl_exp<t)||(!noEid()&&D.eid_exp&&D.eid_exp<t))m='A document has expired. Upload a valid document to continue.';else if(!D.nm||!D.ow)m=inv.tl_none?'Enter the customer name.':'Enter the company name and the owner / manager in-charge name.';
    else if(!inv.tl_none&&(!(D.files.tl||D.have.tl)||!D.tl_no||!D.tl_exp))m='Upload the trade licence and fill in its number and expiry date.';else if(!inv.tl_none&&!/^[A-Z0-9][A-Z0-9\-\/.]{3,19}$/.test(D.tl_no))m='The trade licence number does not look correct. Please check it.';
-   else if(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp)m='Upload the Emirates ID. Its number and expiry date are read from the document.';else if(eidOpen()&&!/^784-?\d{4}-?\d{7}-?\d$/.test(D.eid_no||''))m='The Emirates ID number does not look correct. It should look like 784-XXXX-XXXXXXX-X.';else if(!vq())m='Please select whether you are registered for VAT.';else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
+   else if(!noEid()&&(!(D.files.eid||D.have.eid)||!D.eid_no||!D.eid_exp))m='Upload the Emirates ID. Its number and expiry date are read from the document.';else if(eidOpen()&&!/^784-?\d{4}-?\d{7}-?\d$/.test(D.eid_no||''))m='The Emirates ID number does not look correct. It should look like 784-XXXX-XXXXXXX-X.';else if(!vq())m='Please select whether you are registered for VAT.';else if(D.vat&&nmMismatch()&&!nmAcked())m=nmMsg;else if(D.vat&&(!(D.files.vat||D.have.vat)||!/^\d{15}$/.test(D.trn||'')))m='Upload the VAT certificate and enter the 15-digit TRN.'}
   if(step==1){if(!/^05\d{8}$/.test(D.mobile||''))m='Enter a valid mobile number: 10 digits, starting with 05.';else if(!/^\S+@\S+\.\S+$/.test(D.email||''))m='Enter a valid email address.';else if(D.vEmail!==low(D.email))m='Please verify your email address with the code we send you.'}
   if(step==3)m=eiCheck();
   if(m){e.textContent=m;return}}
@@ -373,8 +389,8 @@ async function submit(){if(D.chg){$('e').style.color='var(--err)';$('e').textCon
  if((D.cm||'').trim())await sb.rpc('set_comment',{t:T,c:D.cm.trim().slice(0,1000)});
  await sb.rpc('set_flags',{t:T,p_tl:!!D.man.tl,p_eid:!!D.man.eid});
  const xs=[];for(const f of D.extra)xs.push(await u1(f,'extra'));
- STEP='saving your e-invoicing details';{const{error:ee}=await sb.rpc('set_einvoice',{t:T,d:E()});if(ee)throw{message:'Could not save the e-invoicing details: '+ee.message}}
- STEP='saving your details';const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:D.eid_no,p_eid_expiry:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_sig_path:p.sig||null,p_extra:xs});
+ STEP='saving your e-invoicing details';E().name_mismatch=nmFlag();{const{error:ee}=await sb.rpc('set_einvoice',{t:T,d:E()});if(ee)throw{message:'Could not save the e-invoicing details: '+ee.message}}
+ STEP='saving your details';const{data,error}=await sb.rpc('submit_form',{t:T,p_name:D.nm,p_owner:D.ow,p_tl_no:inv.tl_none?null:D.tl_no,p_tl_expiry:inv.tl_none?null:D.tl_exp,p_eid_no:noEid()?null:D.eid_no,p_eid_expiry:noEid()?null:D.eid_exp,p_trn:D.vat?D.trn:null,p_mobile:D.mobile,p_email:D.email,p_tl_path:p.tl||null,p_eid_path:p.eid||null,p_vat_path:p.vat||null,p_sig_path:p.sig||null,p_extra:xs});
  if(error)throw error;if(!data)throw{message:'This link was already used. If you have just submitted, your registration was already received.'};
  try{localStorage.removeItem('tlp_'+T)}catch(e){}
  sha(en()+ar()+[D.nm,D.ow,D.eid_no,D.email].join('|')).then(h=>sb.functions.invoke(CFG.mail||'notify',{body:{token:T,hash:h}}));
